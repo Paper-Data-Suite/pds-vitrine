@@ -19,10 +19,13 @@ from pds_core.module_operations import (
 from pds_core.workspace import WorkspaceRootError, inspect_workspace_root
 
 from vitrine.attention import (
+    _DEFINITION_BY_CODE,
+    _SHARED_CONFLICT_CODE,
     VitrineAttentionNotice,
     VitrineAttentionReport,
     VitrineAttentionSummary,
-    evaluate_vitrine_attention,
+    VitrineRequiredAttentionReport,
+    evaluate_vitrine_required_attention,
 )
 from vitrine.constants import VITRINE_MODULE_ID
 from vitrine.storage import audit_canonical_storage, vitrine_root
@@ -43,6 +46,11 @@ VITRINE_ATTENTION_WORKSPACE_REQUIRED: Final[str] = (
 )
 VITRINE_ATTENTION_CLASS_SCOPE_UNSUPPORTED: Final[str] = (
     "vitrine_attention_class_scope_unsupported"
+)
+
+
+VITRINE_ATTENTION_YEAR_SCOPE_UNSUPPORTED: Final[str] = (
+    "vitrine_attention_year_scope_unsupported"
 )
 
 
@@ -217,6 +225,74 @@ def project_vitrine_attention_to_core(
     )
 
 
+def project_vitrine_required_attention_to_core(
+    report: VitrineRequiredAttentionReport,
+    /,
+) -> ModuleAttentionReport:
+    """Project only trusted owner categories; never copy arbitrary native strings."""
+    unavailable = "vitrine_attention_unavailable"
+    unavailable_text = "Vitrine attention could not be evaluated safely."
+    if not isinstance(report, VitrineRequiredAttentionReport):
+        return _attention_unavailable(unavailable, unavailable_text)
+    if report.evaluation != "evaluated":
+        return _attention_unavailable(unavailable, unavailable_text)
+
+    summaries: list[ModuleAttentionSummary] = []
+    partial = bool(report.notices)
+    try:
+        for item in report.summaries:
+            if item.requirement_level != "required":
+                continue
+            if item.code == _SHARED_CONFLICT_CODE:
+                signature = (
+                    "Snapshot history requires integrity review",
+                    "portfolios", "integrity", "inspect_snapshot_custody",
+                )
+            else:
+                definition = _DEFINITION_BY_CODE.get(item.code)
+                if (
+                    definition is None
+                    or definition.attention_class == "notice"
+                    or item.code.startswith("vitrine_omission_")
+                ):
+                    partial = True
+                    continue
+                signature = (
+                    definition.label, definition.count_unit,
+                    definition.attention_class, definition.action_id,
+                )
+            label, unit, kind, action = signature
+            if (
+                (item.label, item.count_unit, item.attention_class) != (label, unit, kind)
+                or item.next_action is None
+                or item.next_action.action_id != action
+                or type(item.count) is not int
+                or item.count <= 0
+            ):
+                partial = True
+                continue
+            summaries.append(ModuleAttentionSummary(
+                code=item.code, label=label, count=item.count,
+                class_id=None, work_ref=None,
+                action=ModuleOwnerActionRef(module_id=VITRINE_MODULE_ID, action_id=action),
+            ))
+        if partial and not summaries:
+            return _attention_unavailable(unavailable, unavailable_text)
+        return _validate_attention(ModuleAttentionReport(
+            evaluation="evaluated",
+            summaries=tuple(sorted(summaries, key=lambda value: value.code)),
+            notices=(
+                (ModuleOperationsNotice(
+                    code="vitrine_attention_partial",
+                    summary="Some Vitrine attention sources could not be evaluated safely.",
+                ),)
+                if partial else ()
+            ),
+        ))
+    except (TypeError, ValueError):
+        return _attention_unavailable(unavailable, unavailable_text)
+
+
 def evaluate_vitrine_attention_for_core(
     request: ModuleOperationsRequest,
     /,
@@ -234,19 +310,36 @@ def evaluate_vitrine_attention_for_core(
                 "reduced to the requested class; use unfiltered Vitrine attention."
             ),
         )
+    if request.active_school_year is not None:
+        return _attention_unavailable(
+            VITRINE_ATTENTION_YEAR_SCOPE_UNSUPPORTED,
+            "Vitrine Portfolio attention spans years; request unfiltered workspace attention.",
+        )
     if request.workspace_root is None:
         return _attention_unavailable(
             VITRINE_ATTENTION_WORKSPACE_REQUIRED,
             "Vitrine attention requires an explicit workspace.",
         )
 
-    native = evaluate_vitrine_attention(Path(request.workspace_root))
-    return project_vitrine_attention_to_core(native)
+    try:
+        workspace = inspect_workspace_root(request.workspace_root)
+        if workspace.exists and workspace.is_dir:
+            native = evaluate_vitrine_required_attention(Path(workspace.root))
+            return project_vitrine_required_attention_to_core(native)
+    except Exception:
+        # This registered read-only boundary must not leak native diagnostics
+        # or claim absence of required work after an unexpected failure.
+        pass
+    return _attention_unavailable(
+        "vitrine_attention_unavailable",
+        "Vitrine attention could not be evaluated safely.",
+    )
 
 
 __all__ = [
     "VITRINE_ATTENTION_CLASS_SCOPE_UNSUPPORTED",
     "VITRINE_ATTENTION_WORKSPACE_REQUIRED",
+    "VITRINE_ATTENTION_YEAR_SCOPE_UNSUPPORTED",
     "VITRINE_READINESS_STORAGE_BLOCKED",
     "VITRINE_READINESS_UNAVAILABLE",
     "VITRINE_READINESS_WORKSPACE_NOT_WRITABLE",
@@ -255,4 +348,5 @@ __all__ = [
     "evaluate_vitrine_attention_for_core",
     "evaluate_vitrine_readiness",
     "project_vitrine_attention_to_core",
+    "project_vitrine_required_attention_to_core",
 ]

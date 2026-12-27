@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from pds_core.module_operations import ModuleOperationsRequest
 
 from scripts.improvement_portfolio_fixture_support import (
     PORTFOLIO_ID,
@@ -25,6 +26,7 @@ from scripts.validate_snapshot_workflows import (
 from vitrine.attention import VitrineAttentionQuery, evaluate_vitrine_attention_v2
 from vitrine.completed_portfolio import project_completed_portfolio_history
 from vitrine.models import PortfolioPresentationArtifact, SnapshotCurrentPointerRevision
+from vitrine.operations_provider import evaluate_vitrine_attention_for_core
 from vitrine.portfolio_completion import prepare_portfolio_completion
 from vitrine.portfolio_presentation_services import (
     build_student_portfolio_presentation,
@@ -156,6 +158,20 @@ def test_representative_improvement_portfolio_becomes_verified_student_presentat
         item.requirement_level == "required"
         for item in attention_before_presentation.summaries
     )
+
+    # Shared Core attention must not promote optional presentation or the
+    # completed status into required work. Other portfolios retain their work.
+    shared = evaluate_vitrine_attention_for_core(
+        ModuleOperationsRequest(workspace_root=setup.workspace)
+    )
+    workspace_v2 = evaluate_vitrine_attention_v2(setup.workspace)
+    assert shared.evaluation == "evaluated"
+    assert shared.notices == ()
+    assert {row.code: row.count for row in shared.summaries} == {
+        row.code: row.count for row in workspace_v2.summaries
+        if row.requirement_level == "required"
+        and not row.code.startswith("vitrine_omission_")
+    }
 
     presentation = build_student_portfolio_presentation(
         setup.workspace,

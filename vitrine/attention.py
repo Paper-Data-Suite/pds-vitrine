@@ -1861,7 +1861,46 @@ def evaluate_vitrine_attention_v2(
     query: VitrineAttentionQuery | None = None,
 ) -> VitrineAttentionReportV2:
     """Evaluate completion-aware v2 semantics without changing frozen v1."""
+    return _evaluate_vitrine_attention_v2(workspace_root, query, shared=False)
 
+
+# Shared-only addition: canonical conflicts can prevent native Snapshot
+# detail projection; count affected Portfolios, never infer from status prose.
+_SHARED_CONFLICT_CODE: Final[str] = "vitrine_snapshot_history_conflict"
+_SHARED_CONFLICT_REASONS: Final[frozenset[str]] = frozenset({
+    "snapshot_request_history_conflict",
+    "snapshot_plan_history_conflict",
+    "snapshot_attempt_history_conflict",
+    "snapshot_attempt_result_conflict",
+    "snapshot_sealed_result_missing_edition",
+})
+
+
+@dataclass(frozen=True, slots=True)
+class VitrineRequiredAttentionReport(VitrineAttentionReportV2):
+    """Distinguishes shared-safe evidence from legacy-fallback native v2."""
+
+
+def evaluate_vitrine_required_attention(
+    workspace_root: str | Path,
+) -> VitrineRequiredAttentionReport:
+    """Owner-internal shared view; withhold uncertain inbox and advisory omissions."""
+    report = _evaluate_vitrine_attention_v2(workspace_root, None, shared=True)
+    return VitrineRequiredAttentionReport(
+        contract_version=report.contract_version,
+        evaluation=report.evaluation,
+        observed_state_revision=report.observed_state_revision,
+        summaries=report.summaries,
+        notices=report.notices,
+    )
+
+
+def _evaluate_vitrine_attention_v2(
+    workspace_root: str | Path,
+    query: VitrineAttentionQuery | None,
+    *,
+    shared: bool,
+) -> VitrineAttentionReportV2:
     request = VitrineAttentionQuery() if query is None else query
     if not isinstance(request, VitrineAttentionQuery):
         raise VitrineAttentionError(
@@ -1911,6 +1950,29 @@ def evaluate_vitrine_attention_v2(
                 return _unavailable_report_v2()
 
         completion: PortfolioCompletionProjection | None = None
+        operational = None
+        if shared:
+            # Independent canonical authority: even if preparation or history
+            # cannot be read, a verified conflict is actionable.
+            operational = project_portfolio_completion_operational_status(
+                records, portfolio_id=portfolio_id,
+            )
+            conflicts = tuple(sorted(
+                _SHARED_CONFLICT_REASONS.intersection(
+                    operational.integrity_reason_codes
+                )
+            ))
+            if conflicts:
+                facts.append(_AttentionV2Fact(
+                    code=_SHARED_CONFLICT_CODE,
+                    label="Snapshot history requires integrity review",
+                    count_unit="portfolios",
+                    attention_class="integrity",
+                    requirement_level="required",
+                    portfolio_id=portfolio_id,
+                    reason_codes=conflicts,
+                    action_id="inspect_snapshot_custody",
+                ))
         if preparation is not None:
             try:
                 history = project_completed_portfolio_history(
@@ -1921,6 +1983,7 @@ def evaluate_vitrine_attention_v2(
                     preparation,
                     history,
                     operational_status=(
+                        operational if operational is not None else
                         project_portfolio_completion_operational_status(
                             records,
                             portfolio_id=portfolio_id,
@@ -1934,7 +1997,7 @@ def evaluate_vitrine_attention_v2(
                 if not notices:
                     notices.append(_partial_notice())
 
-        if inbox is not None:
+        if inbox is not None and (not shared or not inbox.truncated):
             if preparation is not None and completion is not None:
                 facts.extend(
                     _v2_candidate_facts(
@@ -1944,7 +2007,7 @@ def evaluate_vitrine_attention_v2(
                         preparation,
                     )
                 )
-            else:
+            elif not shared:
                 facts.extend(
                     _v2_from_legacy_fact(item)
                     for item in _candidate_facts(
@@ -1980,6 +2043,7 @@ def evaluate_vitrine_attention_v2(
     facts.extend(
         _v2_from_legacy_fact(item)
         for item in snapshot_facts
+        if not shared or not item.code.startswith("vitrine_omission_")
     )
     if snapshot_partial and not notices:
         notices.append(_partial_notice())

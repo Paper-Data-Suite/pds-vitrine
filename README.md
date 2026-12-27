@@ -248,3 +248,10 @@ Key entry points:
 - [Privacy and audience controls](docs/design/privacy-redaction-audience-controls.md)
 - [Representative synthetic Portfolio corpus](docs/examples/representative-synthetic-portfolios.md)
 - [Architecture Decision Records](docs/decisions/README.md)
+
+### Development: synthetic attention and Portfolio fixtures
+
+For Issue #120's shared Core attention scope and required-only mapping, and
+the Issue #122 synthetic-only fixture policy, see
+[the development contract](docs/development/issue120-required-attention.md).
+Never use a real school workspace or student file for testing, even read-only.

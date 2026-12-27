@@ -162,49 +162,27 @@ advance, rebuild, or re-export state.
 
 ## Attention contract
 
-The Core-facing attention capability is an adapter over the existing issue #69 service:
+Issue #120 corrects the registered Core provider to use completion-aware,
+**required-only** owner facts. Native `vitrine_attention_next_actions_v1`,
+its pure legacy projector, and the native v2 menu/API remain unchanged.
+The shared provider reuses the same v2 evaluation pass but disables unsafe
+legacy inbox fallback before aggregation. See
+[required-only contract and mapping](../development/issue120-required-attention.md).
 
-```text
-vitrine_attention_next_actions_v1
-```
+A native opportunity, readiness/currentness status, historical omission or
+optional presentation is not shared required work. Count units and action IDs
+remain owner-defined; no raw labels, reasons, IDs, or paths are forwarded.
+An evaluated empty report is not a statement of compliance or eligibility.
+Partial results include a bounded notice; if nothing is proved under partial
+conditions, return unavailable rather than an all-clear.
 
-The semantic authority remains `evaluate_vitrine_attention(...)`. The Core adapter does
-not duplicate Candidate currentness, Selection state, Curation Review interpretation,
-Working Composition requirements, Snapshot recovery logic, omission logic, or Export
-verification.
+## Exact class and school-year scope decision
 
-The mapping preserves native attention:
+The request must explicitly select an existing workspace, with both
+`request.class_id is None` and `request.active_school_year is None`.
+Only then does Vitrine evaluate unfiltered workspace-wide required attention.
 
-```text
-native code  -> Core summary code unchanged
-native label -> Core label unchanged
-native count -> Core count when representable
-native notice -> Core notice
-```
-
-Successful evaluated-empty attention remains distinct from unavailable attention.
-Partial native attention remains evaluated and preserves the valid summaries supplied by
-issue #69.
-
-## Exact class-scope decision
-
-This decision is frozen for Vitrine/Core operations v1.
-
-When:
-
-```text
-request.class_id is None
-```
-
-Vitrine evaluates normal workspace-wide attention through issue #69.
-
-When:
-
-```text
-request.class_id is not None
-```
-
-Vitrine returns:
+When `request.class_id is not None`, return:
 
 ```text
 evaluation = unavailable
@@ -212,33 +190,13 @@ summaries = ()
 notice = vitrine_attention_class_scope_unsupported
 ```
 
-The teacher-facing meaning is that Portfolio attention may span classes and cannot be
-safely reduced to one requested class. The caller should use unfiltered suite/Vitrine
-attention or Vitrine's own Attention / Next Actions view.
-
-The adapter must not run the full workspace attention projection merely to discard it
-afterward.
-
-This rule exists because:
-
-```text
-Portfolio linked to class != Portfolio attention belongs to class
-source work belongs to class != Portfolio-wide obligation belongs to class
-```
-
-Portfolio-wide Selection, Curation Review, Working Composition, Snapshot recovery,
-omission, and Export facts may not belong to any single linked class.
-
-The following strategies are forbidden:
-
-- ignore the supplied class and return workspace-wide results;
-- treat every Portfolio linked to the class as class-owned attention;
-- duplicate one Portfolio-wide attention item into every linked class;
-- infer attention ownership from one Candidate or source item's class;
-- infer class ownership from Portfolio Subject identity; or
-- invent a `ModuleWorkRef` merely to satisfy the filter.
-
-`active_school_year` likewise does not fabricate a school-year Portfolio filter.
+When only a school year is supplied, the analogous code is
+`vitrine_attention_year_scope_unsupported`. No native evaluation or fallback
+occurs in either case. Portfolio attention may span classes and school years;
+an individual source's class/year does not establish ownership of Portfolio
+obligations. Suite must secure explicit unfiltered workspace consent and pass
+the workspace root with no class or year filter. Readiness retains its separate
+ambient-context rules.
 
 ## Owner-action mapping
 

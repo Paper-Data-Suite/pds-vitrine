@@ -114,7 +114,7 @@ def test_class_scoped_attention_is_explicitly_unavailable_without_native_call(
         raise AssertionError("native attention must not run for class scope")
 
     monkeypatch.setattr(
-        "vitrine.operations_provider.evaluate_vitrine_attention",
+        "vitrine.operations_provider.evaluate_vitrine_required_attention",
         unexpected_native_call,
     )
 

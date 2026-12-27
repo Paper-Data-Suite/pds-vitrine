@@ -336,11 +336,15 @@ def _core_readiness(workspace: Path) -> ModuleReadinessReport:
 
 
 def _core_attention(workspace: Path) -> ModuleAttentionReport:
+    # Relocation exercises the explicitly unfiltered shared Vitrine report.
+    # A year-bearing request must not silently widen to all Portfolios.
+    refused = evaluate_vitrine_attention_for_core(
+        ModuleOperationsRequest(workspace_root=workspace, active_school_year="2026-2027")
+    )
+    if refused.evaluation != "unavailable" or refused.summaries:
+        raise AssertionError("year-scoped Vitrine attention must be unavailable")
     return evaluate_vitrine_attention_for_core(
-        ModuleOperationsRequest(
-            workspace_root=workspace,
-            active_school_year="2026-2027",
-        )
+        ModuleOperationsRequest(workspace_root=workspace)
     )
 
 

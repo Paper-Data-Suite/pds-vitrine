@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from pds_core.module_operations import ModuleOperationsRequest
 
 from scripts.curation_fixture_support import ACTOR, fixed_clock
 from scripts.snapshot_fixture_support import build_snapshot_fixture_workspace
@@ -18,6 +19,7 @@ from vitrine.models import (
     SnapshotExportPlan,
     SnapshotSeries,
 )
+from vitrine.operations_provider import evaluate_vitrine_attention_for_core
 from vitrine.snapshot_distribution import create_snapshot_directory_export
 from vitrine.snapshot_materialization import (
     SnapshotBuildAuthorityDecision,
@@ -319,6 +321,12 @@ def test_incomplete_attempt_is_one_recovery_build_despite_build_lock(
     assert recovery.count == 1
     assert recovery.portfolio_id == setup.portfolio_id
     assert "snapshot_attempt_incomplete" in recovery.reason_codes
+    shared = evaluate_vitrine_attention_for_core(
+        ModuleOperationsRequest(workspace_root=setup.workspace)
+    )
+    assert {row.code: row.count for row in shared.summaries}[
+        "vitrine_snapshot_recovery_required"
+    ] == 1
 
 
 def test_historical_failed_attempt_drops_after_later_attempt_seals(
@@ -443,6 +451,12 @@ def test_corrupt_current_export_is_reported_once_not_double_counted(
     assert problem is not None
     assert problem.count == 1
     assert _summary(report, "vitrine_export_pending_after_seal") is None
+    shared = evaluate_vitrine_attention_for_core(
+        ModuleOperationsRequest(workspace_root=setup.workspace)
+    )
+    assert {row.code: row.count for row in shared.summaries}[
+        "vitrine_export_verification_problem"
+    ] == 1
 
 
 def test_unscoped_orphan_staging_is_workspace_only_integrity_attention(
