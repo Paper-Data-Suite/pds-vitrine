@@ -1,0 +1,259 @@
+{
+  "document_kind": "vitrine_dossier_graph_design_example_v1",
+  "status": "DESIGN_ONLY_NOT_CANONICAL_NOT_RUN",
+  "fixture_payload": {
+    "media_type": "application/pdf",
+    "sha256": "2fad8575cd76183bff021db2f1c15f5f1b18169cd70edf4eaf59d53ab4ab83a4",
+    "byte_length": 1503,
+    "base64": "JVBERi0xLjMKJZOMi54gUmVwb3J0TGFiIEdlbmVyYXRlZCBQREYgZG9jdW1lbnQgKG9wZW5zb3VyY2UpCjEgMCBvYmoKPDwKL0YxIDIgMCBSCj4+CmVuZG9iagoyIDAgb2JqCjw8Ci9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nIC9OYW1lIC9GMSAvU3VidHlwZSAvVHlwZTEgL1R5cGUgL0ZvbnQKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL0NvbnRlbnRzIDcgMCBSIC9NZWRpYUJveCBbIDAgMCA2MTIgNzkyIF0gL1BhcmVudCA2IDAgUiAvUmVzb3VyY2VzIDw8Ci9Gb250IDEgMCBSIC9Qcm9jU2V0IFsgL1BERiAvVGV4dCAvSW1hZ2VCIC9JbWFnZUMgL0ltYWdlSSBdCj4+IC9Sb3RhdGUgMCAvVHJhbnMgPDwKCj4+IAogIC9UeXBlIC9QYWdlCj4+CmVuZG9iago0IDAgb2JqCjw8Ci9QYWdlTW9kZSAvVXNlTm9uZSAvUGFnZXMgNiAwIFIgL1R5cGUgL0NhdGFsb2cKPj4KZW5kb2JqCjUgMCBvYmoKPDwKL0F1dGhvciAoYW5vbnltb3VzKSAvQ3JlYXRpb25EYXRlIChEOjIwMDAwMTAxMDAwMDAwKzAwJzAwJykgL0NyZWF0b3IgKGFub255bW91cykgL0tleXdvcmRzICgpIC9Nb2REYXRlIChEOjIwMDAwMTAxMDAwMDAwKzAwJzAwJykgL1Byb2R1Y2VyIChSZXBvcnRMYWIgUERGIExpYnJhcnkgLSBcKG9wZW5zb3VyY2VcKSkgCiAgL1N1YmplY3QgKHVuc3BlY2lmaWVkKSAvVGl0bGUgKHVudGl0bGVkKSAvVHJhcHBlZCAvRmFsc2UKPj4KZW5kb2JqCjYgMCBvYmoKPDwKL0NvdW50IDEgL0tpZHMgWyAzIDAgUiBdIC9UeXBlIC9QYWdlcwo+PgplbmRvYmoKNyAwIG9iago8PAovRmlsdGVyIFsgL0FTQ0lJODVEZWNvZGUgL0ZsYXRlRGVjb2RlIF0gL0xlbmd0aCAyNjIKPj4Kc3RyZWFtCkdhcnAjNiMtTlYmLV8iKF5aJDg8VSI1JDlCbEAzXTInPGlPIydwZDQ9Z2FcZFAiPThVaGx1TEE6cycyZkdlRWhUayUySlVYVE1sOU51SiwpITstb0hmYjFZXjZeKltrVEJhbiJsbD4pKlt1aTIoV2ljInQvJDNDU0wzOTlRW2Asa1NbYT8hKEJHRWg6RyJTI3A6JV5bNSIjVHNMPG1UWyFjRjhnXjdjXFkjNTRLI1YxQyZwQlhSV01iaXQlKXJBQE4xM0tIOj1ITEgqTldRYEZrY1dCPUlGXUFobUFURjJvbFJLOl4oM0s2Vjlsa3F0WCJaTD9bQW9tT1g+dGhzNC5zT3Mxfj5lbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDA2MSAwMDAwMCBuIAowMDAwMDAwMDkyIDAwMDAwIG4gCjAwMDAwMDAxOTkgMDAwMDAgbiAKMDAwMDAwMDM5MiAwMDAwMCBuIAowMDAwMDAwNDYwIDAwMDAwIG4gCjAwMDAwMDA3MjEgMDAwMDAgbiAKMDAwMDAwMDc4MCAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9JRCAKWzwxYzE3ODE5OGZiZGZhNTFiMjU5OTVkODlkNDEwMjA0Mz48MWMxNzgxOThmYmRmYTUxYjI1OTk1ZDg5ZDQxMDIwNDM+XQolIFJlcG9ydExhYiBnZW5lcmF0ZWQgUERGIGRvY3VtZW50IC0tIGRpZ2VzdCAob3BlbnNvdXJjZSkKCi9JbmZvIDUgMCBSCi9Sb290IDQgMCBSCi9TaXplIDgKPj4Kc3RhcnR4cmVmCjExMzIKJSVFT0YK"
+  },
+  "scope": {
+    "portfolio_id": "fictional_portfolio_01",
+    "portfolio_subject_id": "fictional_subject_01",
+    "profile_binding_id": "fictional_dossier_binding_01",
+    "profile_revision": {
+      "id": "fictional_institutional_evidence",
+      "revision": 1
+    },
+    "purpose": "institutional_evidence"
+  },
+  "proposed_objects": [
+    {
+      "kind": "local_evidence_revision",
+      "local_evidence_id": "local_response_01",
+      "revision": 1,
+      "subject_ref": "fictional_subject_01",
+      "role": "student_response",
+      "registered_by": "fictional_teacher_01",
+      "registered_at": "2031-02-01T15:00:00Z",
+      "relationship_assertion": {
+        "kind": "teacher_attested_subject_association",
+        "author_status": "teacher_asserted_not_verified",
+        "authority_ref": "fictional_registration_scope_01"
+      },
+      "custody": {
+        "media_type": "application/pdf",
+        "sha256": "2fad8575cd76183bff021db2f1c15f5f1b18169cd70edf4eaf59d53ab4ab83a4",
+        "byte_length": 1503,
+        "locator_kind": "identity_derived_owned_locator",
+        "locator_example": "local_response_01/r1/original.pdf"
+      },
+      "predecessor": null
+    },
+    {
+      "kind": "producer_selection_ref",
+      "selection_id": "fictional_scoreform_selection",
+      "candidate_evaluation_id": "fictional_scoreform_evaluation",
+      "publication_ref": "fictional_scoreform_publication",
+      "artifact_status": "authorized_reference_only",
+      "role": "assessment_summary",
+      "subject_ref": "fictional_subject_01"
+    },
+    {
+      "kind": "local_association_revision",
+      "association_id": "fictional_association_01",
+      "revision": 1,
+      "scope": {
+        "portfolio_id": "fictional_portfolio_01",
+        "portfolio_subject_id": "fictional_subject_01",
+        "profile_binding_id": "fictional_dossier_binding_01",
+        "profile_revision": {
+          "id": "fictional_institutional_evidence",
+          "revision": 1
+        },
+        "purpose": "institutional_evidence"
+      },
+      "source": {
+        "kind": "local_evidence",
+        "id": "local_response_01",
+        "revision": 1,
+        "digest": "2fad8575cd76183bff021db2f1c15f5f1b18169cd70edf4eaf59d53ab4ab83a4"
+      },
+      "section_id": "responses",
+      "role": "student_response",
+      "selected_by": "fictional_teacher_01",
+      "decision": "include_if_authorized"
+    },
+    {
+      "kind": "assessment_context_revision",
+      "id": "fictional_context_01",
+      "revision": 1,
+      "association_ref": {
+        "id": "fictional_association_01",
+        "revision": 1
+      },
+      "values": {
+        "task_description": {
+          "value": "Describe how an image shapes mood.",
+          "authority": "teacher_statement"
+        },
+        "rubric": {
+          "state": "missing"
+        },
+        "awarded_points": {
+          "state": "unknown"
+        },
+        "possible_points": {
+          "state": "unknown"
+        }
+      }
+    },
+    {
+      "kind": "preparation_review_revision",
+      "id": "fictional_preparation_01",
+      "revision": 1,
+      "scope": {
+        "portfolio_id": "fictional_portfolio_01",
+        "portfolio_subject_id": "fictional_subject_01",
+        "profile_binding_id": "fictional_dossier_binding_01",
+        "profile_revision": {
+          "id": "fictional_institutional_evidence",
+          "revision": 1
+        },
+        "purpose": "institutional_evidence"
+      },
+      "input_refs": [
+        {
+          "kind": "local_association",
+          "id": "fictional_association_01",
+          "revision": 1
+        },
+        {
+          "kind": "assessment_context",
+          "id": "fictional_context_01",
+          "revision": 1
+        },
+        {
+          "kind": "producer_selection_ref",
+          "selection_id": "fictional_scoreform_selection",
+          "candidate_evaluation_id": "fictional_scoreform_evaluation",
+          "publication_ref": "fictional_scoreform_publication",
+          "artifact_status": "authorized_reference_only",
+          "role": "assessment_summary",
+          "subject_ref": "fictional_subject_01"
+        }
+      ],
+      "observations": [
+        {
+          "role": "student_response",
+          "state": "present",
+          "reason": "exact_bytes_and_teacher_association"
+        },
+        {
+          "role": "rubric",
+          "state": "missing",
+          "reason": "not_provided"
+        },
+        {
+          "role": "assessment_summary",
+          "state": "present",
+          "reason": "producer_reference_only"
+        }
+      ],
+      "decision": "prepare_local_dossier_with_visible_gaps"
+    },
+    {
+      "kind": "dossier_composition_extension",
+      "scope": {
+        "portfolio_id": "fictional_portfolio_01",
+        "portfolio_subject_id": "fictional_subject_01",
+        "profile_binding_id": "fictional_dossier_binding_01",
+        "profile_revision": {
+          "id": "fictional_institutional_evidence",
+          "revision": 1
+        },
+        "purpose": "institutional_evidence"
+      },
+      "base_composition_revision": 1,
+      "ordered_sections": [
+        {
+          "section_id": "responses",
+          "items": [
+            {
+              "kind": "local_association",
+              "id": "fictional_association_01",
+              "revision": 1
+            }
+          ]
+        },
+        {
+          "section_id": "assessment_context",
+          "items": [
+            {
+              "kind": "producer_selection_ref",
+              "selection_id": "fictional_scoreform_selection",
+              "candidate_evaluation_id": "fictional_scoreform_evaluation",
+              "publication_ref": "fictional_scoreform_publication",
+              "artifact_status": "authorized_reference_only",
+              "role": "assessment_summary",
+              "subject_ref": "fictional_subject_01"
+            }
+          ]
+        }
+      ],
+      "context_revision_refs": [
+        {
+          "id": "fictional_context_01",
+          "revision": 1
+        }
+      ],
+      "preparation_review_ref": {
+        "id": "fictional_preparation_01",
+        "revision": 1
+      }
+    },
+    {
+      "kind": "local_copy_snapshot_entry_plan",
+      "snapshot_series_id": "fictional_series_01",
+      "edition_number": 1,
+      "composition_revision": 1,
+      "local_evidence_ref": {
+        "id": "local_response_01",
+        "revision": 1,
+        "sha256": "2fad8575cd76183bff021db2f1c15f5f1b18169cd70edf4eaf59d53ab4ab83a4",
+        "byte_length": 1503
+      },
+      "local_association_ref": {
+        "id": "fictional_association_01",
+        "revision": 1
+      },
+      "materialization_kind": "copied_local_original",
+      "media_type": "application/pdf",
+      "target_relative_path": "responses/response-01.pdf",
+      "audience_decision_ref": "fictional_explicit_reviewer_scope_01",
+      "producer_source_fields": "FORBIDDEN",
+      "renderer_fields": "FORBIDDEN"
+    },
+    {
+      "kind": "design_edition_reference",
+      "series_id": "fictional_series_01",
+      "edition_number": 1,
+      "local_output_digest": "2fad8575cd76183bff021db2f1c15f5f1b18169cd70edf4eaf59d53ab4ab83a4",
+      "output_length": 1503,
+      "manifest_digest_state": "not_materialized",
+      "export_digest_state": "not_materialized",
+      "handoff_state": "not_transferred",
+      "regulated_findings": []
+    },
+    {
+      "kind": "correction_design",
+      "predecessor": {
+        "series_id": "fictional_series_01",
+        "edition_number": 1
+      },
+      "successor_edition_number": 2,
+      "new_context_revision": 2,
+      "old_local_source_revision": 1,
+      "old_edition_mutation_allowed": false,
+      "old_edition_inference": "no institutional approval"
+    }
+  ],
+  "forbidden_inferences": [
+    "issuer publication invented for local source",
+    "teacher association proves authorship",
+    "reference-only proves original response present",
+    "rubric missing implies ineligible",
+    "export implies transmission or approval"
+  ],
+  "observations": "NOT_RUN"
+}
