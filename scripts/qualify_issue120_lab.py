@@ -130,6 +130,8 @@ for file, dist, module in [(sys.argv[1], 'pds-core','pds_core'),
     output = command([str(python), "-I", "-B", "-c", launch, str(package / "fixture_support"), str(workspace)])
     receipt = json.loads(output.strip().splitlines()[-1])
     require(receipt["status"] == "VITRINE_ISSUE120_INSTALLED_SYNTHETIC_PASS", "probe did not pass")
+    require(receipt.get("teacher_experience_status") == "VITRINE_ISSUE123_INSTALLED_SYNTHETIC_PASS",
+            "shared teacher experience probe did not pass")
     receipt.update(source=source, core_wheel_sha256=digest(core), installed_byte_readback=True)
     new_json(run / "issue120-installed-receipt.json", receipt)
     print(json.dumps(receipt, sort_keys=True))

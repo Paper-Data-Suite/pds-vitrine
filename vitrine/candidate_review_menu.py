@@ -8,6 +8,7 @@ from typing import TextIO, TypeVar
 
 from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 
+from vitrine import teacher_handoff
 from vitrine.candidate_evidence_preview_menu import run_candidate_evidence_preview
 from vitrine.candidate_inbox import (
     CandidateInboxError,
@@ -595,10 +596,9 @@ def _decision_flow(
     actor: ActorAttribution | None,
 ) -> None:
     if selection_proposal_id is None:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Candidate Decision', legacy='Candidate Decision')
         _write(
             output,
-            "Candidate Decision",
             "",
             "Choose the exact Portfolio section intent for this decision.",
         )
@@ -612,10 +612,9 @@ def _decision_flow(
             return
         applicable_requirements = _requirements_for_sections(detail, sections)
         if applicable_requirements:
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Candidate Decision', legacy='Candidate Decision')
             _write(
                 output,
-                "Candidate Decision",
                 "",
                 f"Intended sections: {_section_labels(detail, sections)}",
                 "",
@@ -677,10 +676,9 @@ def _decision_flow(
             actor=mutation_actor,
         )
         return
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Candidate decision recorded.', legacy='Candidate decision recorded.')
     _write(
         output,
-        "Candidate decision recorded.",
         "",
         f"State revision: {result.state_revision}",
     )
@@ -752,8 +750,8 @@ def _placement_flow(
     dependencies: VitrineWorkflowDependencies,
     actor: ActorAttribution | None,
 ) -> None:
-    clear_fn()
-    _write(output, "Place Selection", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Place Selection', legacy='Place Selection')
+    _write(output, "")
     selection = _choose_active_selection(input_fn, output, detail)
     if selection is None:
         return
@@ -822,10 +820,9 @@ def _placement_flow(
         placed_by=mutation_actor,
         authority_gate=dependencies.curation_authority_gate,
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Selection placed.', legacy='Selection placed.')
     _write(
         output,
-        "Selection placed.",
         "",
         f"Section: {plan.section_label}",
         f"State revision: {result.state_revision}",
@@ -848,10 +845,9 @@ def _post_selection_next_action(
     try:
         refreshed = get_candidate_review_detail(root, entry_id)
     except (CandidateInboxError, CandidateReviewError) as error:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Selection recorded.', legacy='Selection recorded.')
         _write(
             output,
-            "Selection recorded.",
             "",
             f"State revision: {state_revision}",
             "No Placement was created implicitly.",
@@ -867,10 +863,9 @@ def _post_selection_next_action(
         for selection in refreshed.selections
         if selection.lifecycle_state == "activated"
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Selection recorded.', legacy='Selection recorded.')
     _write(
         output,
-        "Selection recorded.",
         "",
         f"State revision: {state_revision}",
         "No Placement was created implicitly.",
@@ -946,8 +941,8 @@ def _withdrawal_flow(
     dependencies: VitrineWorkflowDependencies,
     actor: ActorAttribution | None,
 ) -> None:
-    clear_fn()
-    _write(output, "Withdraw Selection", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Withdraw Selection', legacy='Withdraw Selection')
+    _write(output, "")
     selection = _choose_active_selection(input_fn, output, detail)
     if selection is None:
         return
@@ -996,10 +991,9 @@ def _withdrawal_flow(
         withdrawn_by=mutation_actor,
         authority_gate=dependencies.curation_authority_gate,
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Selection withdrawn.', legacy='Selection withdrawn.')
     _write(
         output,
-        "Selection withdrawn.",
         "",
         f"State revision: {result.state_revision}",
     )
@@ -1068,8 +1062,8 @@ def _replacement_flow(
     actor: ActorAttribution | None,
     clear_fn: ClearFunction,
 ) -> None:
-    clear_fn()
-    _write(output, "Replace Selection", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Replace Selection', legacy='Replace Selection')
+    _write(output, "")
     selection = _choose_active_selection(input_fn, output, detail)
     candidate_id = detail.inbox_detail.item.candidate_id
     if selection is None or candidate_id is None:
@@ -1117,7 +1111,7 @@ def _replacement_flow(
             ),
         )
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Replace Selection')
     _render_detail(output, successor_detail)
     proposed_sections = _choose_sections(
         input_fn,
@@ -1194,10 +1188,9 @@ def _replacement_flow(
         replaced_by=mutation_actor,
         authority_gate=dependencies.curation_authority_gate,
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Selection replaced.', legacy='Selection replaced.')
     _write(
         output,
-        "Selection replaced.",
         "",
         f"State revision: {result.state_revision}",
     )
@@ -1383,8 +1376,8 @@ def _annotation_flow(
     dependencies: VitrineWorkflowDependencies,
     actor: ActorAttribution | None,
 ) -> None:
-    clear_fn()
-    _write(output, "Annotation", "", "1. Create Annotation", "2. Revise Annotation")
+    teacher_handoff.begin_screen(output, clear_fn, 'Annotation', legacy='Annotation')
+    _write(output, "", "1. Create Annotation", "2. Revise Annotation")
     action = _read(input_fn, "Annotation action: ")
     if action == "1":
         for index, purpose_option in enumerate(_ANNOTATION_PURPOSES, 1):
@@ -1466,10 +1459,9 @@ def _annotation_flow(
         author=mutation_actor,
         authority_gate=dependencies.curation_authority_gate,
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Annotation recorded.', legacy='Annotation recorded.')
     _write(
         output,
-        "Annotation recorded.",
         "",
         f"State revision: {result.state_revision}",
     )
@@ -1543,10 +1535,9 @@ def _reflection_flow(
     dependencies: VitrineWorkflowDependencies,
     actor: ActorAttribution | None,
 ) -> None:
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Reflection', legacy='Reflection')
     _write(
         output,
-        "Reflection",
         "",
         "Paper Reflection is the primary workflow.",
         "This screen records the typed/manual fallback.",
@@ -1669,10 +1660,9 @@ def _reflection_flow(
         recorded_by=mutation_actor,
         authority_gate=dependencies.curation_authority_gate,
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Reflection recorded.', legacy='Reflection recorded.')
     _write(
         output,
-        "Reflection recorded.",
         "",
         f"State revision: {result.state_revision}",
     )
@@ -1751,8 +1741,8 @@ def _review_flow(
     dependencies: VitrineWorkflowDependencies,
     actor: ActorAttribution | None,
 ) -> None:
-    clear_fn()
-    _write(output, "Curation Review", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Curation Review', legacy='Curation Review')
+    _write(output, "")
     targets = _review_targets(detail)
     if not targets:
         _write(output, "No exact curation target is available for Review.")
@@ -1847,10 +1837,9 @@ def _review_flow(
         reviewed_by=mutation_actor,
         authority_gate=dependencies.curation_authority_gate,
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Curation Review recorded.', legacy='Curation Review recorded.')
     _write(
         output,
-        "Curation Review recorded.",
         "",
         f"State revision: {result.state_revision}",
     )
@@ -1897,7 +1886,7 @@ def _review_entry(
     actor: ActorAttribution | None,
 ) -> None:
     detail = get_candidate_review_detail(root, entry_id)
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Review Candidate')
     _render_detail(output, detail)
     if not detail.selectable:
         _write(
@@ -1931,7 +1920,7 @@ def _review_entry(
                 actor=actor,
             )
         if action.casefold() == "t":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Review Candidate')
             _render_technical_detail(output, detail)
         return
     active = tuple(
@@ -2044,7 +2033,7 @@ def _review_entry(
                 actor=actor,
             )
         elif action.casefold() == "t":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Review Candidate')
             _render_technical_detail(output, detail)
         return
 
@@ -2139,7 +2128,7 @@ def _review_entry(
             actor=actor,
         )
     elif action.casefold() == "t":
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Review Candidate')
         _render_technical_detail(output, detail)
 
 
@@ -2157,10 +2146,9 @@ def run_candidate_review_menu(
 
     root = Path(workspace_root)
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Review Candidates / Selections', legacy='Review Candidates / Selections')
         _write(
             output,
-            "Review Candidates / Selections",
             "",
             "1. Needs attention",
             "2. Ready to consider",
@@ -2174,12 +2162,13 @@ def run_candidate_review_menu(
             "M. Main Menu",
             "Q. Quit",
         )
+        teacher_handoff.notes_hint(output)
         category = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(category, input_fn=input_fn, output=output, workspace_root=root)
         if category.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Candidate Review Help', legacy='Candidate Review Help')
             _write(
                 output,
-                "Candidate Review Help",
                 "",
                 "Review uses persisted Candidate Inbox state and does not run discovery.",
                 "Candidate eligibility is not automatic Selection.",
@@ -2203,8 +2192,8 @@ def run_candidate_review_menu(
                     root,
                     _query_for_category(portfolio_id, category),
                 ).items
-            clear_fn()
-            _write(output, "Candidate Review Entries", "")
+            teacher_handoff.begin_screen(output, clear_fn, 'Candidate Review Entries', legacy='Candidate Review Entries')
+            _write(output, "")
             if not items:
                 _write(output, "No matching persisted Candidate review entries.")
                 _pause(input_fn)

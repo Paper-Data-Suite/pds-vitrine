@@ -15,6 +15,7 @@ from pds_core.menu_navigation import (
 from pds_core.rosters import StudentRecord
 from pds_core.workspace import resolve_workspace_root
 
+from vitrine import teacher_handoff
 from vitrine.models import ActorAttribution, ClassQualifiedStudentRef
 from vitrine.storage import VitrineStorageError
 from vitrine.subject_services import (
@@ -87,8 +88,8 @@ def _ensure_actor(
 ) -> ActorAttribution | None:
     if session.actor is not None:
         return session.actor
-    clear_fn()
-    _write(output, "Teacher Identity", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Teacher Identity', legacy='Teacher Identity')
+    _write(output, "")
     _nav(output)
     _write(output, "")
     actor_id = _read(input_fn, "Teacher identifier: ")
@@ -125,10 +126,9 @@ def _decision_context(
     if actor is None:
         return None
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Confirmation Basis', legacy='Confirmation Basis')
         _write(
             output,
-            "Confirmation Basis",
             "",
             "1. Direct teacher knowledge",
             "2. Verified SIS information",
@@ -153,8 +153,8 @@ def _decision_context(
             _write(output, navigation_hint())
             _pause(input_fn)
             continue
-        clear_fn()
-        _write(output, "Confirmation Basis", "")
+        teacher_handoff.begin_screen(output, clear_fn, 'Confirmation Basis', legacy='Confirmation Basis')
+        _write(output, "")
         _nav(output)
         _write(output, "")
         summary = _read(input_fn, "Brief reason for this decision: ")
@@ -177,8 +177,8 @@ def _choose_class(
     clear_fn: ClearFunction,
 ) -> tuple[str, str] | None:
     classes = list_linkable_classes(workspace_root)
-    clear_fn()
-    _write(output, "Select Class", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Select Class', legacy='Select Class')
+    _write(output, "")
     if not classes:
         _write(output, "No usable Core class rosters were found.")
         _pause(input_fn)
@@ -212,7 +212,7 @@ def _choose_student(
         class_id=class_id,
         school_year=school_year,
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Select Student')
     _write(output, f"Select Student — {class_id}", "")
     for index, student in enumerate(students, start=1):
         _write(
@@ -246,8 +246,8 @@ def _choose_subject(
         for item in list_subjects(workspace_root)
         if not active_only or item.status == "active"
     )
-    clear_fn()
-    _write(output, "Select Portfolio Subject", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Select Portfolio Subject', legacy='Select Portfolio Subject')
+    _write(output, "")
     if not subjects:
         _write(output, "No matching Portfolio Subjects were found.")
         _pause(input_fn)
@@ -276,8 +276,8 @@ def _choose_subjects_for_merge(
     clear_fn: ClearFunction,
 ) -> tuple[SubjectSummary, ...] | None:
     subjects = tuple(item for item in list_subjects(workspace_root) if item.status == "active")
-    clear_fn()
-    _write(output, "Merge Portfolio Subjects", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Merge Portfolio Subjects', legacy='Merge Portfolio Subjects')
+    _write(output, "")
     if len(subjects) < 2:
         _write(output, "At least two current Portfolio Subjects are required.")
         _pause(input_fn)
@@ -312,8 +312,8 @@ def _choose_current_link(
     output: TextIO,
     clear_fn: ClearFunction,
 ) -> str | None:
-    clear_fn()
-    _write(output, "Select Current Link", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Select Current Link', legacy='Select Current Link')
+    _write(output, "")
     if not detail.current_links:
         _write(output, "This Subject has no current class links.")
         _pause(input_fn)
@@ -368,7 +368,7 @@ def _show_success(
     clear_fn: ClearFunction,
     message: str,
 ) -> None:
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Result')
     _write(output, message)
     _pause(input_fn)
 
@@ -549,7 +549,7 @@ def _view_subject_workflow(
         portfolio_subject_id = subject.portfolio_subject_id
     detail = show_subject(workspace_root, portfolio_subject_id)
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Subject')
         _write(
             output,
             detail.summary.display_name or "Portfolio Subject",
@@ -582,8 +582,8 @@ def _view_subject_workflow(
         if not choice or navigation is NavigationChoice.BACK:
             return
         if choice == "1":
-            clear_fn()
-            _write(output, "Historical Links", "")
+            teacher_handoff.begin_screen(output, clear_fn, 'Historical Links', legacy='Historical Links')
+            _write(output, "")
             if not detail.historical_links:
                 _write(output, "No historical links.")
             for link in detail.historical_links:
@@ -626,10 +626,9 @@ def _correct_link_workflow(
     )
     if link_id is None:
         return
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Correct or Invalidate Link', legacy='Correct or Invalidate Link')
     _write(
         output,
-        "Correct or Invalidate Link",
         "",
         "1. Replace with another exact roster reference",
         "2. Invalidate without replacement",
@@ -822,12 +821,12 @@ def _split_workflow(
         return
     detail = show_subject(workspace_root, subject.portfolio_subject_id)
     if len(detail.current_links) < 2:
-        clear_fn()
-        _write(output, "Split Portfolio Subject", "", "At least two current links are required.")
+        teacher_handoff.begin_screen(output, clear_fn, 'Split Portfolio Subject', legacy='Split Portfolio Subject')
+        _write(output, "", "At least two current links are required.")
         _pause(input_fn)
         return
-    clear_fn()
-    _write(output, "Split Portfolio Subject", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Split Portfolio Subject', legacy='Split Portfolio Subject')
+    _write(output, "")
     count_raw = _read(input_fn, "Number of successor Subjects: ")
     navigation = _navigation(count_raw)
     if not count_raw or navigation is NavigationChoice.BACK:
@@ -839,7 +838,7 @@ def _split_workflow(
     count = int(count_raw)
     groups: list[list[str]] = [[] for _ in range(count)]
     for link in detail.current_links:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Split Portfolio Subject')
         ref = link.reference
         _write(
             output,
@@ -862,8 +861,8 @@ def _split_workflow(
             return
         groups[int(choice) - 1].append(link.subject_link_id)
     if any(not group for group in groups):
-        clear_fn()
-        _write(output, "Split Portfolio Subject", "", "Every successor must receive at least one link.")
+        teacher_handoff.begin_screen(output, clear_fn, 'Split Portfolio Subject', legacy='Split Portfolio Subject')
+        _write(output, "", "Every successor must receive at least one link.")
         _pause(input_fn)
         return
     context = _decision_context(
@@ -938,10 +937,9 @@ def run_subject_menu(
         return
     session = SubjectMenuSession()
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Subjects', legacy='Portfolio Subjects')
         _write(
             output,
-            "Portfolio Subjects",
             "",
             "1. Create Portfolio Subject",
             "2. Link Another Class",
@@ -954,9 +952,11 @@ def run_subject_menu(
             "M. Main Menu",
             "Q. Quit",
         )
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=workspace_root)
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Subjects')
             _show_help(output, input_fn)
             continue
         navigation = _navigation(choice)
@@ -1014,7 +1014,7 @@ def run_subject_menu(
                 _write(output, "Please choose 1-6, H, B, M, or Q.")
                 _pause(input_fn)
         except (SubjectWorkflowError, VitrineStorageError, ValueError, OSError) as error:
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Subjects')
             code = getattr(error, "code", "subject_workflow_error")
             _write(output, f"Subject problem [{code}]: {error}")
             _pause(input_fn)

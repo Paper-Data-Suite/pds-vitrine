@@ -208,3 +208,24 @@ def test_no_bindable_profile_stops_without_creating_subject(
 
     assert result is None
     assert observe_state_revision(workspace) is None
+
+
+def test_title_colon_notes_is_literal_even_in_shared_teacher_session(tmp_path: Path, monkeypatch):
+    from vitrine import teacher_handoff
+
+    workspace = make_subject_workspace(tmp_path)
+    _install_profile(workspace)
+    monkeypatch.setattr(
+        "vitrine.portfolio_setup_menu.list_linkable_classes",
+        lambda _root: (("english10_p2", "2026-2027"),),
+    )
+    monkeypatch.setattr(teacher_handoff, "visit", lambda **_: (_ for _ in ()).throw(
+        AssertionError("literal title must not dispatch Notes")))
+    raw = _inputs(["1", "1", "1", "1", "Synthetic subject association.", "C",
+                   "1", "1", ":notes", "Literal title.", "create portfolio"])
+    with teacher_handoff.menu_session(True):
+        result = run_create_portfolio_for_student_menu(
+            workspace_root=workspace, input_fn=lambda prompt: raw(prompt),  # type: ignore[operator]
+            output=io.StringIO(), clear_fn=lambda: None, actor=ACTOR,
+        )
+    assert result is not None and list_portfolios(workspace)[0].title_snapshot == ":notes"

@@ -10,6 +10,7 @@ from typing import TextIO, TypeVar
 from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 from pds_core.rosters import StudentRecord
 
+from vitrine import teacher_handoff
 from vitrine.menu_interactions import confirm_exact_phrase
 from vitrine.menu_types import ClearFunction, InputFunction
 from vitrine.models import ActorAttribution, ClassQualifiedStudentRef
@@ -84,10 +85,9 @@ def _show_help(
     input_fn: InputFunction,
     clear_fn: ClearFunction,
 ) -> None:
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Create Portfolio for Student — Help', legacy='Create Portfolio for Student — Help')
     _write(
         output,
-        "Create Portfolio for Student — Help",
         "",
         "Choose one exact Core class and roster student.",
         "School year + class ID + student ID is the exact roster identity.",
@@ -109,8 +109,8 @@ def _choose_class(
 ) -> tuple[str, str] | None:
     while True:
         classes = list_linkable_classes(root)
-        clear_fn()
-        _write(output, "Create Portfolio for Student", "", "Select class")
+        teacher_handoff.begin_screen(output, clear_fn, 'Create Portfolio for Student', legacy='Create Portfolio for Student')
+        _write(output, "", "Select class")
         if not classes:
             _write(output, "", "No usable Core class rosters were found.")
             _pause(input_fn)
@@ -147,7 +147,7 @@ def _choose_student(
             class_id=class_id,
             school_year=school_year,
         )
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Select Student')
         _write(output, f"Select Student — {class_id}", "")
         if not students:
             _write(output, "No roster students are available.")
@@ -186,10 +186,9 @@ def _ensure_actor(
     if actor is not None:
         return actor
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Teacher Identity', legacy='Teacher Identity')
         _write(
             output,
-            "Teacher Identity",
             "",
             "H. Help",
             "B. Back",
@@ -226,8 +225,8 @@ def _identity_context(
         ("other_authorized_basis", "Other authorized basis"),
     )
     while True:
-        clear_fn()
-        _write(output, "Confirm Student Identity", "")
+        teacher_handoff.begin_screen(output, clear_fn, 'Confirm Student Identity', legacy='Confirm Student Identity')
+        _write(output, "")
         for index, (_, label) in enumerate(choices, 1):
             _write(output, f"{index}. {label}")
         _write(output, "", "H. Help", "B. Back", "M. Main Menu", "Q. Quit")
@@ -269,8 +268,8 @@ def _choose_existing_subject(
         subjects = tuple(
             item for item in list_subjects(root) if item.status == "active"
         )
-        clear_fn()
-        _write(output, "Link to Existing Portfolio Subject", "")
+        teacher_handoff.begin_screen(output, clear_fn, 'Link to Existing Portfolio Subject', legacy='Link to Existing Portfolio Subject')
+        _write(output, "")
         if not subjects:
             _write(output, "No active Portfolio Subjects are available.")
             _pause(input_fn)
@@ -312,10 +311,9 @@ def _choose_subject_action(
     clear_fn: ClearFunction,
 ) -> tuple[str, str | None] | None:
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Student Is Not Yet Linked', legacy='Student Is Not Yet Linked')
         _write(
             output,
-            "Student Is Not Yet Linked",
             "",
             "Vitrine will not match this student to another class automatically.",
             "",
@@ -385,7 +383,7 @@ def _review_subject_identity_and_existing_portfolios(
     )
 
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Review Identity and Existing Portfolios')
         preferred = student.extra_fields.get("preferred_name", "").strip()
         display_first = preferred or student.first_name
         _write(
@@ -473,10 +471,9 @@ def _choose_purpose(
     clear_fn: ClearFunction,
 ) -> str | None:
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Choose Portfolio Purpose', legacy='Choose Portfolio Purpose')
         _write(
             output,
-            "Choose Portfolio Purpose",
             "",
             "1. Improvement",
             "2. Showcase",
@@ -512,7 +509,7 @@ def _choose_profile(
 ) -> PortfolioSetupProfileChoice | None:
     while True:
         profiles = list_portfolio_setup_profiles(root, purpose_kind=purpose_kind)
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Choose Profile')
         _write(output, f"Choose {purpose_kind.title()} Profile", "")
         if not profiles:
             _write(
@@ -566,10 +563,9 @@ def _profile_context(
     as_of: date | None = None
 
     if applicability.institution_id is not None:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Profile Context — Institution', legacy='Profile Context — Institution')
         _write(
             output,
-            "Profile Context — Institution",
             "",
             f"Required institution: {applicability.institution_id}",
             "H. Help",
@@ -592,10 +588,9 @@ def _profile_context(
         institution_id = raw
 
     if applicability.program_id is not None:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Profile Context — Program', legacy='Profile Context — Program')
         _write(
             output,
-            "Profile Context — Program",
             "",
             f"Required program: {applicability.program_id}",
             "H. Help",
@@ -618,10 +613,9 @@ def _profile_context(
         program_id = raw
 
     if applicability.content_areas:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Profile Context — Content Area', legacy='Profile Context — Content Area')
         _write(
             output,
-            "Profile Context — Content Area",
             "",
             f"Allowed: {', '.join(applicability.content_areas)}",
             "H. Help",
@@ -648,10 +642,9 @@ def _profile_context(
         or applicability.effective_through is not None
     ):
         while True:
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Profile Context — Date', legacy='Profile Context — Date')
             _write(
                 output,
-                "Profile Context — Date",
                 "",
                 f"Effective from: {applicability.effective_from or '(open)'}",
                 f"Effective through: {applicability.effective_through or '(open)'}",
@@ -692,10 +685,9 @@ def _existing_portfolio_choice(
     if not plan.existing_portfolios:
         return ""
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Existing Portfolios for This Student', legacy='Existing Portfolios for This Student')
         _write(
             output,
-            "Existing Portfolios for This Student",
             "",
             "Creating another Portfolio is allowed, but review the existing choices first.",
             "",
@@ -745,7 +737,7 @@ def _show_final_review(
     output: TextIO,
     clear_fn: ClearFunction,
 ) -> None:
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Review Portfolio Setup')
     student = plan.student
     profile = plan.selected_profile
     _write(output, "Review Portfolio Setup", "")
@@ -875,20 +867,18 @@ def run_create_portfolio_for_student_menu(
     )
     resolution = resolve_portfolio_setup_subject(workspace_root, reference)
     if resolution.roster_status != "resolvable":
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Setup Blocked', legacy='Portfolio Setup Blocked')
         _write(
             output,
-            "Portfolio Setup Blocked",
             "",
             "The exact Core roster student is not currently resolvable.",
         )
         _pause(input_fn)
         return None
     if resolution.subject_status == "conflict":
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Setup Blocked', legacy='Portfolio Setup Blocked')
         _write(
             output,
-            "Portfolio Setup Blocked",
             "",
             "This exact roster reference has a Portfolio Subject identity conflict.",
             "Use Portfolio Subject merge/split/correction/invalidation workflows first.",
@@ -971,10 +961,9 @@ def run_create_portfolio_for_student_menu(
     if profile_context is None:
         return None
 
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Details', legacy='Portfolio Details')
     _write(
         output,
-        "Portfolio Details",
         "",
         "H. Help",
         "B. Back",
@@ -1008,15 +997,14 @@ def run_create_portfolio_for_student_menu(
     try:
         plan = plan_create_portfolio_for_student(workspace_root, request)
     except PortfolioSetupError as error:
-        clear_fn()
-        _write(output, "Portfolio Setup Blocked", "", f"{error.code}: {error}")
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Setup Blocked', legacy='Portfolio Setup Blocked')
+        _write(output, "", f"{error.code}: {error}")
         _pause(input_fn)
         return None
     if not plan.ready:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Setup Blocked', legacy='Portfolio Setup Blocked')
         _write(
             output,
-            "Portfolio Setup Blocked",
             "",
             *tuple(f"- {code}" for code in plan.blocking_codes),
             "",
@@ -1045,10 +1033,9 @@ def run_create_portfolio_for_student_menu(
             actor=mutation_actor,
         )
     except PortfolioSetupError as error:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Setup Changed', legacy='Portfolio Setup Changed')
         _write(
             output,
-            "Portfolio Setup Changed",
             "",
             f"{error.code}: {error}",
             "Nothing from this setup was partially created.",
@@ -1057,10 +1044,9 @@ def run_create_portfolio_for_student_menu(
         _pause(input_fn)
         return None
 
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Created', legacy='Portfolio Created')
     _write(
         output,
-        "Portfolio Created",
         "",
         f"Student: {plan.student.display_name if plan.student else reference.student_id}",
         f"Portfolio: {result.portfolio_id}",

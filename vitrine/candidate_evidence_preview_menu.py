@@ -15,6 +15,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Final, TextIO, cast
 
+from vitrine import teacher_handoff
 from vitrine.candidate_evidence_artifact_preview import (
     CandidateEvidenceArtifactPreview,
     acquire_candidate_evidence_artifact_preview,
@@ -204,10 +205,9 @@ def run_candidate_evidence_preview(
     if preview_actor is None:
         return
 
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Preparing evidence preview...', legacy='Preparing evidence preview...')
     _write(
         output,
-        "Preparing evidence preview...",
         "The exact persisted source will be revalidated before anything is shown.",
     )
     try:
@@ -221,7 +221,7 @@ def run_candidate_evidence_preview(
             ),
         )
         result = context.result
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Evidence Preview')
         if result.preview_kind == "structured_summary":
             assert result.structured_preview is not None
             _render_structured(output, result.structured_preview)
@@ -252,10 +252,9 @@ def run_candidate_evidence_preview(
             launcher=launcher,
         )
     except CandidateEvidencePreviewError as error:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Evidence Preview', legacy='Evidence Preview')
         _write(
             output,
-            "Evidence Preview",
             "",
             _failure_message(error),
             "",

@@ -255,3 +255,7 @@ For Issue #120's shared Core attention scope and required-only mapping, and
 the Issue #122 synthetic-only fixture policy, see
 [the development contract](docs/development/issue120-required-attention.md).
 Never use a real school workspace or student file for testing, even read-only.
+
+For the next major release, see [Shared Teacher Experience adoption (#123)](docs/development/issue123-shared-teacher-experience.md).
+Core owns the shared classroom and Notes facilities; Vitrine owns its Portfolio
+and Dossier workflow. Source adoption does not establish installed release acceptance.

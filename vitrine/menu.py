@@ -15,6 +15,7 @@ from pds_core.menu_navigation import (
 )
 from pds_core.workspace import WorkspaceRootError
 
+from vitrine import teacher_handoff
 from vitrine.attention_menu import run_attention_menu
 from vitrine.candidate_inbox_menu import run_candidate_inbox_menu
 from vitrine.menu_interactions import ReviewRenderer, confirm_exact_phrase
@@ -111,10 +112,9 @@ def _workspace_menu(
     clear_fn: ClearFunction,
 ) -> None:
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Workspace Settings', legacy='Workspace Settings')
         _write_lines(
             output,
-            "Workspace Settings",
             "",
             "1. Show current workspace",
             "2. Set workspace folder",
@@ -127,7 +127,7 @@ def _workspace_menu(
         )
         choice = _read(input_fn, "Choice: ")
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Workspace Help')
             _show_workspace_help(output=output, input_fn=input_fn)
             continue
         navigation = parse_navigation_choice(choice)
@@ -135,11 +135,11 @@ def _workspace_menu(
             return
         try:
             if choice == "1":
-                clear_fn()
+                teacher_handoff.begin_screen(output, clear_fn, 'Current Workspace')
                 _render_workspace_status(output)
                 _pause(input_fn)
             elif choice == "2":
-                clear_fn()
+                teacher_handoff.begin_screen(output, clear_fn, 'Set Workspace Folder')
                 raw_path = _read(input_fn, "Workspace folder: ")
                 if not raw_path:
                     continue
@@ -162,7 +162,7 @@ def _workspace_menu(
                     render_review=render_set_review,
                 ):
                     result = set_workspace(raw_path)
-                    clear_fn()
+                    teacher_handoff.begin_screen(output, clear_fn, 'Workspace Result')
                     action = "Created and saved" if result.created else "Saved"
                     _write_lines(output, f"{action}: {result.root}")
                     _pause(input_fn)
@@ -188,7 +188,7 @@ def _workspace_menu(
                     render_review=render_create_review,
                 ):
                     result = validate_workspace()
-                    clear_fn()
+                    teacher_handoff.begin_screen(output, clear_fn, 'Workspace Result')
                     action = "Created" if result.created else "Validated"
                     _write_lines(output, f"{action}: {result.root}")
                     _pause(input_fn)
@@ -209,7 +209,7 @@ def _workspace_menu(
                     render_review=render_reset_review,
                 ):
                     removed = reset_workspace()
-                    clear_fn()
+                    teacher_handoff.begin_screen(output, clear_fn, 'Workspace Result')
                     message = (
                         "Cleared saved workspace preference."
                         if removed
@@ -231,93 +231,119 @@ def run_menu(
     output: TextIO | None = None,
     clear_fn: ClearFunction = clear_screen,
     dependencies: VitrineWorkflowDependencies | None = None,
+    interactive: bool | None = None,
 ) -> int:
     """Run the minimal teacher-facing menu without creating workspace state."""
     stream = sys.stdout if output is None else output
     workflow_dependencies = dependencies or default_workflow_dependencies()
-    try:
-        while True:
-            clear_fn()
-            _write_lines(
-                stream,
-                "Vitrine",
-                "",
-                "1. Portfolios",
-                "2. Portfolio Subjects",
-                "3. Workspace Settings",
-                "4. Portfolio Profiles",
-                "5. Candidate Inbox",
-                "6. Attention / Next Actions",
-                "H. Help",
-                "Q. Quit",
-            )
-            choice = _read(input_fn, "Choice: ")
-            if choice.casefold() == "h":
+    session_interactive = teacher_handoff.interactive_session(stream) if interactive is None else interactive
+    with teacher_handoff.menu_session(session_interactive):
+        try:
+            while True:
                 clear_fn()
-                _show_main_help(output=stream, input_fn=input_fn)
-                continue
-            if choice.casefold() == "q":
-                return 0
-            if choice == "1":
-                try:
-                    run_portfolio_menu(
-                        input_fn=input_fn,
-                        output=stream,
-                        clear_fn=clear_fn,
-                        dependencies=workflow_dependencies,
-                    )
-                except ReturnToMainMenu:
-                    continue
-            elif choice == "2":
-                try:
-                    run_subject_menu(
-                        input_fn=input_fn,
-                        output=stream,
-                        clear_fn=clear_fn,
-                    )
-                except ReturnToMainMenu:
-                    continue
-            elif choice == "3":
-                try:
-                    _workspace_menu(
-                        input_fn=input_fn,
-                        output=stream,
-                        clear_fn=clear_fn,
-                    )
-                except ReturnToMainMenu:
-                    continue
-            elif choice == "4":
-                try:
-                    run_profile_menu(
-                        input_fn=input_fn,
-                        output=stream,
-                        clear_fn=clear_fn,
-                    )
-                except ReturnToMainMenu:
-                    continue
-            elif choice == "5":
-                try:
-                    run_candidate_inbox_menu(
-                        input_fn=input_fn,
-                        output=stream,
-                        clear_fn=clear_fn,
-                        dependencies=workflow_dependencies,
-                    )
-                except ReturnToMainMenu:
-                    continue
-            elif choice == "6":
-                run_attention_menu(
-                    output=stream,
-                    clear_fn=clear_fn,
-                    portfolio_id=None,
-                    input_fn=input_fn,
-                    dependencies=workflow_dependencies,
-                )
-            else:
+                teacher_handoff.header(stream, "Home", legacy="Vitrine")
+                teacher_handoff.show_return_notice(stream)
+                shared_classroom = teacher_handoff.classroom_available()
+                shared_notes = teacher_handoff.notes_available()
+                if session_interactive:
+                    notice = teacher_handoff.availability_notice()
+                    if notice:
+                        _write_lines(stream, notice)
                 _write_lines(
                     stream,
-                    "Please choose 1, 2, 3, 4, 5, 6, H, or Q.",
+                    "",
+                    "1. Portfolios",
+                    "2. Portfolio Subjects",
+                    "3. Workspace & Classroom Management" if shared_classroom and session_interactive else "3. Workspace Settings",
+                    "4. Portfolio Profiles",
+                    "5. Candidate Inbox",
+                    "6. Attention / Next Actions",
+                    *(("7. Notes & Tasks (:notes)",) if shared_notes and session_interactive else ()),
+                    "H. Help",
+                    "Q. Quit",
                 )
-                _pause(input_fn)
-    except (EOFError, KeyboardInterrupt, QuitPDS):
-        return 0
+                choice = _read(input_fn, "Choice: ")
+                if choice.casefold() == "h":
+                    teacher_handoff.begin_screen(stream, clear_fn, 'Vitrine Help')
+                    _show_main_help(output=stream, input_fn=input_fn)
+                    continue
+                if choice.casefold() == "q":
+                    return 0
+                if (choice == "7" and shared_notes and session_interactive) or teacher_handoff.is_notes_choice(choice, interactive=session_interactive):
+                    result = teacher_handoff.visit(notes=True, interactive=session_interactive,
+                        read_line=lambda: input_fn(""), output=stream)
+                    teacher_handoff.record_return_notice(result.message)
+                    if result.quit_requested:
+                        return 0
+                    continue
+                if choice == "1":
+                    try:
+                        run_portfolio_menu(
+                            input_fn=input_fn,
+                            output=stream,
+                            clear_fn=clear_fn,
+                            dependencies=workflow_dependencies,
+                        )
+                    except ReturnToMainMenu:
+                        continue
+                elif choice == "2":
+                    try:
+                        run_subject_menu(
+                            input_fn=input_fn,
+                            output=stream,
+                            clear_fn=clear_fn,
+                        )
+                    except ReturnToMainMenu:
+                        continue
+                elif choice == "3":
+                    if shared_classroom and session_interactive:
+                        result = teacher_handoff.visit(notes=False, interactive=session_interactive,
+                            read_line=lambda: input_fn(""), output=stream)
+                        teacher_handoff.record_return_notice(result.message)
+                        if result.quit_requested:
+                            return 0
+                        continue
+                    try:
+                        _workspace_menu(
+                            input_fn=input_fn,
+                            output=stream,
+                            clear_fn=clear_fn,
+                        )
+                    except ReturnToMainMenu:
+                        continue
+                elif choice == "4":
+                    try:
+                        run_profile_menu(
+                            input_fn=input_fn,
+                            output=stream,
+                            clear_fn=clear_fn,
+                        )
+                    except ReturnToMainMenu:
+                        continue
+                elif choice == "5":
+                    try:
+                        run_candidate_inbox_menu(
+                            input_fn=input_fn,
+                            output=stream,
+                            clear_fn=clear_fn,
+                            dependencies=workflow_dependencies,
+                        )
+                    except ReturnToMainMenu:
+                        continue
+                elif choice == "6":
+                    try:
+                        run_attention_menu(
+                            output=stream, clear_fn=clear_fn, portfolio_id=None,
+                            input_fn=input_fn, dependencies=workflow_dependencies,
+                        )
+                    except ReturnToMainMenu:
+                        continue
+                else:
+                    _write_lines(
+                        stream,
+                        ("Please choose 1-7, :notes, H, or Q." if shared_notes and session_interactive
+                         else "Please choose 1, 2, 3, 4, 5, 6, H, or Q."),
+                    )
+                    _pause(input_fn)
+        except (EOFError, KeyboardInterrupt, QuitPDS):
+            return 0

@@ -7,6 +7,7 @@ from typing import TextIO
 
 from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 
+from vitrine import teacher_handoff
 from vitrine.curation_services import CurationWorkflowError
 from vitrine.menu_interactions import confirm_exact_phrase
 from vitrine.menu_types import ClearFunction, InputFunction
@@ -195,7 +196,7 @@ def _composition_view_menu(
     clear_fn: ClearFunction,
 ) -> None:
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Working Composition View')
         _render_composition_view(output, view, heading=heading)
         _write(
             output,
@@ -210,7 +211,7 @@ def _composition_view_menu(
         if not choice or _navigation(choice) is NavigationChoice.BACK:
             return
         if choice.casefold() == "t":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Working Composition View')
             _render_composition_technical_details(
                 output,
                 view,
@@ -761,10 +762,9 @@ def _review_preparation(
     actor: ActorAttribution | None,
 ) -> None:
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Working Composition Preparation', legacy='Working Composition Preparation')
         _write(
             output,
-            "Working Composition Preparation",
             "",
             f"Status: {_preparation_status(preparation.disposition)}",
             f"Coherence: {teacher_term(preparation.payload.coherence_state)}",
@@ -786,10 +786,9 @@ def _review_preparation(
         )
         choice = _read(input_fn, "Choice: ")
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Working Composition Help', legacy='Working Composition Help')
             _write(
                 output,
-                "Working Composition Help",
                 "",
                 "Preparation is read-only and creates no canonical record.",
                 "Portfolio content includes Placement-backed evidence and explicit "
@@ -804,7 +803,7 @@ def _review_preparation(
         navigation = _navigation(choice)
         if navigation is not None:
             return
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Working Composition Preparation')
         if choice == "1":
             _render_portfolio_content(output, preparation)
         elif choice == "2":
@@ -859,7 +858,7 @@ def _review_preparation(
                 )
                 _pause(input_fn)
                 return
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Working Composition Preparation')
             if result.disposition == "existing":
                 _write(
                     output,
@@ -895,7 +894,7 @@ def run_working_composition_menu(
     """Run the Portfolio-scoped guided Working Composition workflow."""
     root = Path(workspace_root)
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Working Composition')
         try:
             current = show_composition(root, portfolio_id)
             current_line = (
@@ -920,12 +919,13 @@ def run_working_composition_menu(
             "M. Main Menu",
             "Q. Quit",
         )
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Working Composition Help', legacy='Working Composition Help')
             _write(
                 output,
-                "Working Composition Help",
                 "",
                 "Preparation is read-only. Freeze is a separate explicit action.",
                 "Working Composition is byte-free curation state, not a Snapshot.",
@@ -936,7 +936,7 @@ def run_working_composition_menu(
         navigation = _navigation(choice)
         if navigation is not None:
             return
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Working Composition')
         if choice == "1":
             note = _read(
                 input_fn,

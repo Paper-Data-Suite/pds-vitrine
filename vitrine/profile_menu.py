@@ -15,6 +15,7 @@ from pds_core.menu_navigation import (
 )
 from pds_core.workspace import resolve_workspace_root
 
+from vitrine import teacher_handoff
 from vitrine.menu_interactions import ReviewRenderer, confirm_exact_phrase
 from vitrine.menu_types import ClearFunction, InputFunction
 from vitrine.models import (
@@ -131,8 +132,8 @@ def _ensure_actor(
 ) -> ActorAttribution | None:
     if session.actor is not None:
         return session.actor
-    clear_fn()
-    _write(output, "Teacher Identity", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Teacher Identity', legacy='Teacher Identity')
+    _write(output, "")
     _nav(output)
     _write(output, "")
     raw = _read(input_fn, "Teacher identifier: ")
@@ -166,7 +167,7 @@ def _authority_reason(
     )
     if actor is None:
         return None
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Authority and Reason')
     _write(output, title, "")
     _nav(output)
     _write(output, "")
@@ -196,8 +197,8 @@ def _choose_revision(
         else list_profile_revisions(workspace)
     )
     values = tuple(item for item in values if item.reference != exclude)
-    clear_fn()
-    _write(output, "Select Profile Revision", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Select Profile Revision', legacy='Select Profile Revision')
+    _write(output, "")
     if not values:
         _write(output, "No matching Profile Revisions were found.")
         _pause(input_fn)
@@ -229,8 +230,8 @@ def _choose_family(
     clear_fn: ClearFunction,
 ) -> PortfolioProfileFamily | None:
     families = list_profile_families(workspace)
-    clear_fn()
-    _write(output, "Select Profile Family", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Select Profile Family', legacy='Select Profile Family')
+    _write(output, "")
     if not families:
         _write(output, "No Profile Families exist yet.")
         _pause(input_fn)
@@ -267,8 +268,8 @@ def _choose_portfolio(
         if require_binding is False and binding is not None:
             continue
         portfolios.append(item)
-    clear_fn()
-    _write(output, "Select Portfolio", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Select Portfolio', legacy='Select Portfolio')
+    _write(output, "")
     if not portfolios:
         _write(output, "No matching Portfolios were found.")
         _pause(input_fn)
@@ -296,7 +297,7 @@ def _show_success(
     output: TextIO,
     clear_fn: ClearFunction,
 ) -> None:
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Result')
     _write(output, message)
     _pause(input_fn)
 
@@ -313,8 +314,8 @@ def _create_family(
     actor = _ensure_actor(session, input_fn=input_fn, output=output, clear_fn=clear_fn)
     if actor is None:
         return
-    clear_fn()
-    _write(output, "Create Profile Family", "", "1. Improvement", "2. Showcase")
+    teacher_handoff.begin_screen(output, clear_fn, 'Create Profile Family', legacy='Create Profile Family')
+    _write(output, "", "1. Improvement", "2. Showcase")
     _nav(output)
     _write(output, "")
     purpose_choice = _read(input_fn, "Purpose: ")
@@ -326,8 +327,8 @@ def _create_family(
         _write(output, navigation_hint())
         _pause(input_fn)
         return
-    clear_fn()
-    _write(output, "Create Profile Family", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Create Profile Family', legacy='Create Profile Family')
+    _write(output, "")
     family_id = _read(input_fn, "Family ID: ")
     if not family_id or _navigation(family_id) is NavigationChoice.BACK:
         return
@@ -381,14 +382,14 @@ def _ask_positive_int(input_fn: InputFunction, prompt: str) -> int | None:
 def _author_sections(
     *, input_fn: InputFunction, output: TextIO, clear_fn: ClearFunction
 ) -> tuple[ProfileSectionDefinition, ...] | None:
-    clear_fn()
-    _write(output, "Profile Sections", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Profile Sections', legacy='Profile Sections')
+    _write(output, "")
     count = _ask_positive_int(input_fn, "Number of sections: ")
     if count is None:
         return None
     result: list[ProfileSectionDefinition] = []
     for index in range(1, count + 1):
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Profile Sections')
         _write(output, f"Section {index} of {count}", "")
         section_id = _read(input_fn, "Section ID: ")
         if not section_id:
@@ -432,14 +433,14 @@ def _author_sections(
 def _author_audiences(
     *, input_fn: InputFunction, output: TextIO, clear_fn: ClearFunction
 ) -> tuple[ProfileAudienceRule, ...] | None:
-    clear_fn()
-    _write(output, "Audience Rules", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Audience Rules', legacy='Audience Rules')
+    _write(output, "")
     count = _ask_positive_int(input_fn, "Number of audience rules: ")
     if count is None:
         return None
     result: list[ProfileAudienceRule] = []
     for index in range(1, count + 1):
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Audience Rules')
         _write(output, f"Audience Rule {index} of {count}", "")
         rule_id = _read(input_fn, "Audience rule ID: ")
         audience_class = _read(input_fn, "Audience class: ")
@@ -466,14 +467,14 @@ def _author_requirements(
     reference: ProfileRevisionRef,
     *, input_fn: InputFunction, output: TextIO, clear_fn: ClearFunction
 ) -> tuple[PortfolioProfileRequirement, ...] | None:
-    clear_fn()
-    _write(output, "Profile Requirements", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Profile Requirements', legacy='Profile Requirements')
+    _write(output, "")
     count = _ask_positive_int(input_fn, "Number of requirements: ")
     if count is None:
         return None
     result: list[PortfolioProfileRequirement] = []
     for index in range(1, count + 1):
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Profile Requirements')
         _write(output, f"Requirement {index} of {count}", "")
         requirement_id = _read(input_fn, "Requirement ID: ")
         kind = _read(input_fn, "Kind [section/selection/reflection/audience/approval/output]: ")
@@ -516,8 +517,8 @@ def _create_revision(
     family = _choose_family(workspace, input_fn=input_fn, output=output, clear_fn=clear_fn)
     if family is None:
         return
-    clear_fn()
-    _write(output, "Profile Series and Revision", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Profile Series and Revision', legacy='Profile Series and Revision')
+    _write(output, "")
     profile_id = _read(input_fn, "Profile series ID: ")
     revision_number = _ask_positive_int(input_fn, "Revision number: ")
     if not profile_id or revision_number is None:
@@ -531,8 +532,8 @@ def _create_revision(
                 return
             predecessor = int(raw)
     label = _read(input_fn, "Revision label: ")
-    clear_fn()
-    _write(output, "Applicability", "", "Leave fields blank when the Profile is not restricted by that context.")
+    teacher_handoff.begin_screen(output, clear_fn, 'Applicability', legacy='Applicability')
+    _write(output, "", "Leave fields blank when the Profile is not restricted by that context.")
     school_year_raw = _read(input_fn, "School years (comma-separated): ")
     institution_id = _read(input_fn, "Institution ID (optional): ") or None
     program_id = _read(input_fn, "Program ID (optional): ") or None
@@ -553,8 +554,8 @@ def _create_revision(
     requirements = _author_requirements(reference, input_fn=input_fn, output=output, clear_fn=clear_fn)
     if requirements is None:
         return
-    clear_fn()
-    _write(output, "Authority and Limitations", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Authority and Limitations', legacy='Authority and Limitations')
+    _write(output, "")
     source_raw = _read(input_fn, "Source authority references (comma-separated, optional): ")
     limitation_raw = _read(input_fn, "Known limitation (optional): ")
     revision = PortfolioProfileRevision(
@@ -641,8 +642,8 @@ def _binding_context(
     applicability = revision.applicability
     if not any((applicability.school_years, applicability.institution_id, applicability.program_id, applicability.content_areas, applicability.effective_from, applicability.effective_through)):
         return ProfileBindingContext()
-    clear_fn()
-    _write(output, "Binding Context", "", "Only fields required by this Profile are shown.")
+    teacher_handoff.begin_screen(output, clear_fn, 'Binding Context', legacy='Binding Context')
+    _write(output, "", "Only fields required by this Profile are shown.")
     school_year = _read(input_fn, "School year: ") if applicability.school_years else None
     institution_id = _read(input_fn, "Institution ID: ") if applicability.institution_id is not None else None
     program_id = _read(input_fn, "Program ID: ") if applicability.program_id is not None else None
@@ -736,8 +737,8 @@ def _migrate(
     if binding_context is None:
         return
     analysis = analyze_profile_migration(workspace, portfolio_id, target.reference, context=binding_context)
-    clear_fn()
-    _write(output, "Profile Migration Analysis", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Profile Migration Analysis', legacy='Profile Migration Analysis')
+    _write(output, "")
     _render_analysis(output, analysis)
     if analysis.blocked:
         _write(output, "", "Migration is blocked until unresolved requirement mappings are corrected.")
@@ -780,8 +781,8 @@ def _overlay(
     if context is None:
         return
     actor, authority, _reason = context
-    clear_fn()
-    _write(output, "Local Profile Overlay", "", "The teacher menu supports explicit requirement additions/replacements.")
+    teacher_handoff.begin_screen(output, clear_fn, 'Local Profile Overlay', legacy='Local Profile Overlay')
+    _write(output, "", "The teacher menu supports explicit requirement additions/replacements.")
     overlay_id = _read(input_fn, "Overlay ID: ")
     revision_number = _ask_positive_int(input_fn, "Overlay revision: ")
     label = _read(input_fn, "Label: ")
@@ -790,7 +791,7 @@ def _overlay(
         return
     changes: list[ProfileOverlayRequirementChange] = []
     for index in range(1, count + 1):
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Local Profile Overlay')
         _write(output, f"Overlay Requirement Change {index} of {count}", "", "1. Add requirement", "2. Replace requirement")
         action_raw = _read(input_fn, "Choice: ")
         action = {"1": "add", "2": "replace"}.get(action_raw)
@@ -853,8 +854,8 @@ def _compose(
         return
     state, _ = load_profile_state(workspace)
     compatible_overlays = tuple(item for item in state.overlays if component.reference in item.component_revisions)
-    clear_fn()
-    _write(output, "Select Local Overlay", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Select Local Overlay', legacy='Select Local Overlay')
+    _write(output, "")
     if not compatible_overlays:
         _write(output, "No local Overlay Revisions reference this Profile.")
         _pause(input_fn)
@@ -870,8 +871,8 @@ def _compose(
     actor = _ensure_actor(session, input_fn=input_fn, output=output, clear_fn=clear_fn)
     if actor is None:
         return
-    clear_fn()
-    _write(output, "Effective Profile Identity", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Effective Profile Identity', legacy='Effective Profile Identity')
+    _write(output, "")
     profile_id = _read(input_fn, "Effective Profile series ID: ")
     revision_number = _ask_positive_int(input_fn, "Effective revision: ")
     label = _read(input_fn, "Effective Profile label: ")
@@ -1044,10 +1045,9 @@ def _choose_starter_profile(
     clear_fn: ClearFunction,
 ) -> StarterProfileSummary | None:
     starters = list_starter_profile_packs()
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Starter Profiles', legacy='Starter Profiles')
     _write(
         output,
-        "Starter Profiles",
         "",
         "Packaged starters are optional convenience content. Nothing is installed",
         "until you review a plan and explicitly confirm installation.",
@@ -1156,7 +1156,7 @@ def _review_starter_install_plan(
         starter_profile_id,
         workspace_root=workspace,
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Starter Installation Plan')
     _render_starter_plan(output, plan)
     if plan.has_conflicts:
         _write(
@@ -1208,7 +1208,7 @@ def _starter_profile_detail(
 ) -> None:
     pack = get_starter_profile_pack(starter_profile_id)
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Starter Profile Details')
         _render_starter_preview(output, pack)
         _write(output, "", "1. Review installation plan")
         _nav(output)
@@ -1266,7 +1266,7 @@ def _view_profiles(
     if selected is None:
         return
     revision = get_profile_revision(workspace, selected.reference)
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Profile Details')
     _write(output, revision.label, "", f"Profile: {selected.reference.portfolio_profile_id}@{selected.reference.profile_revision}", f"Purpose: {revision.purpose_kind}", f"Lifecycle: {selected.lifecycle_status}", f"Bindable: {'yes' if selected.bindable else 'no'}", f"Sections: {len(revision.sections)}", f"Requirements: {selected.requirement_count}", f"Audience rules: {len(revision.audience_rules)}")
     _pause(input_fn)
 
@@ -1281,10 +1281,9 @@ def run_profile_menu(
     workspace = resolve_workspace_root()
     session = ProfileMenuSession()
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Profiles', legacy='Portfolio Profiles')
         _write(
             output,
-            "Portfolio Profiles",
             "",
             "1. View Profiles",
             "2. Create Profile Family",
@@ -1300,9 +1299,11 @@ def run_profile_menu(
             "M. Main Menu",
             "Q. Quit",
         )
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=workspace)
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Profiles')
             _show_help(output, input_fn)
             continue
         navigation = _navigation(choice)
@@ -1342,7 +1343,7 @@ def run_profile_menu(
             VitrineStorageError,
             ValueError,
         ) as error:
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Profiles')
             code = (
                 error.code
                 if isinstance(error, (ProfileWorkflowError, StarterProfileError))

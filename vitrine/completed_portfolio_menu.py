@@ -15,6 +15,7 @@ from typing import TextIO
 
 from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 
+from vitrine import teacher_handoff
 from vitrine.completed_portfolio import (
     CompletedPortfolioEdition,
     CompletedPortfolioExport,
@@ -363,8 +364,8 @@ def _choose_presentation(
         return None
     if len(values) == 1:
         return values[0]
-    clear_fn()
-    _write(output, "Choose Student Portfolio", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Choose Student Portfolio', legacy='Choose Student Portfolio')
+    _write(output, "")
     for index, item in enumerate(values, 1):
         _write(output, f"{index}. Generated {_date(item.generated_at)}")
     _write(output, "B. Back", "M. Main Menu", "Q. Quit")
@@ -391,8 +392,8 @@ def _choose_export(
         return None
     if len(values) == 1:
         return values[0]
-    clear_fn()
-    _write(output, "Choose Technical Export", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Choose Technical Export', legacy='Choose Technical Export')
+    _write(output, "")
     for index, item in enumerate(values, 1):
         _write(
             output,
@@ -477,11 +478,11 @@ def _run_presentation_action(
         else:
             raise AssertionError(f"unsupported presentation local-use action: {action}")
     except PortfolioOutputOpenError as error:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Student Portfolio Presentation')
         _render_open_problem(output, error)
         _pause(input_fn)
         return
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Student Portfolio Presentation')
     _write(output, *message)
     _pause(input_fn)
 
@@ -508,14 +509,13 @@ def _run_export_open_action(
             snapshot_export_artifact_id=export.snapshot_export_artifact_id,
         )
     except PortfolioOutputOpenError as error:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Open Technical Export')
         _render_open_problem(output, error)
         _pause(input_fn)
         return
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Technical Export folder opened.', legacy='Technical Export folder opened.')
     _write(
         output,
-        "Technical Export folder opened.",
         "This is the technical Export, not the student Portfolio presentation.",
     )
     _pause(input_fn)
@@ -569,11 +569,11 @@ def _run_verify_action(
             edition_number=edition.edition_number,
         )
     except CompletedPortfolioActionError as error:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Verify Completed Edition')
         _render_verification_problem(output, error)
         _pause(input_fn)
         return
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Verify Completed Edition')
     export_status = (
         "none recorded"
         if result.verified_export_count == 0
@@ -659,7 +659,7 @@ def _run_create_presentation_action(
             generated_by=generated_by,
         )
     except CompletedPortfolioActionError as error:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Create Student Portfolio Presentation')
         if error.code == "completed_portfolio_action.verification_failed":
             _render_verification_problem(output, error)
         else:
@@ -673,10 +673,9 @@ def _run_create_presentation_action(
         _pause(input_fn)
         return
 
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Student Portfolio Presentation is available and verified.', legacy='Student Portfolio Presentation is available and verified.')
     _write(
         output,
-        "Student Portfolio Presentation is available and verified.",
         "",
         "It was created from the exact historical Edition and technical Export.",
         "The current Working Composition was not reread.",
@@ -703,7 +702,10 @@ def _edition_workflow(
             snapshot_series_id=snapshot_series_id,
             edition_number=edition_number,
         )
-        clear_fn()
+        teacher_handoff.begin_screen(
+            output, clear_fn, "Completed Portfolio Edition",
+            context_line=f"Edition {edition_number}" if exact is not None else None,
+        )
         if exact is None:
             _write(output, "Selected Edition is no longer in canonical history.")
             _pause(input_fn)
@@ -716,7 +718,9 @@ def _edition_workflow(
             series_label=_labels(history)[snapshot_series_id],
             portfolio_label=portfolio_label,
         )
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         if _navigation(choice) is not None:
             return None
         if not choice.isdecimal() or not (1 <= int(choice) <= len(actions)):
@@ -725,11 +729,11 @@ def _edition_workflow(
             continue
         action = actions[int(choice) - 1]
         if action == "artifact_history":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Completed Portfolio Edition')
             _render_artifact_history(output, edition)
             _pause(input_fn)
         elif action == "technical_details":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Completed Portfolio Edition')
             _render_technical(output, edition=edition, series=series)
             _pause(input_fn)
         elif action in {
@@ -793,18 +797,19 @@ def run_completed_portfolio_menu(
             history = _load_history(root, portfolio_id)
             label = _portfolio_label(root, portfolio_id)
         except (CompletedPortfolioHistoryError, VitrineStorageError) as error:
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Completed Portfolio history unavailable', legacy='Completed Portfolio history unavailable')
             _write(
                 output,
-                "Completed Portfolio history unavailable",
                 f"Reason: {getattr(error, 'code', 'canonical_storage_unavailable')}",
                 "Inspect canonical Vitrine storage before continuing.",
             )
             _pause(input_fn)
             return None
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Completed Portfolio Editions')
         selections = _render_list(output, history, label)
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Edition number (B to go back): ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         if _navigation(choice) is not None:
             return None
         if choice.isdecimal() and 1 <= int(choice) <= len(selections):
@@ -824,10 +829,9 @@ def run_completed_portfolio_menu(
                 if outcome == BUILD_UPDATED_EDITION:
                     return BUILD_UPDATED_EDITION
             except (CompletedPortfolioHistoryError, VitrineStorageError) as error:
-                clear_fn()
+                teacher_handoff.begin_screen(output, clear_fn, 'Completed Portfolio history unavailable', legacy='Completed Portfolio history unavailable')
                 _write(
                     output,
-                    "Completed Portfolio history unavailable",
                     "Reason: "
                     f"{getattr(error, 'code', 'canonical_storage_unavailable')}",
                 )

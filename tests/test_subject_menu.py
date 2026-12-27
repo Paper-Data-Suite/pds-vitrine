@@ -129,7 +129,7 @@ def test_create_flow_clears_roster_before_confirmation(
     assert subjects[0].display_name == "Jay Doe"
 
     confirmation = next(
-        screen for screen in recorder.screens() if screen.startswith("Create Portfolio Subject\n")
+        screen for screen in recorder.screens() if screen.startswith(("Create Portfolio Subject\n", "Vitrine\nConfirm Action\nCreate Portfolio Subject\n"))
     )
     assert "Student: Jane Doe" in confirmation
     assert "Student ID: 00107" in confirmation
@@ -171,7 +171,7 @@ def test_create_confirmation_mismatch_is_explicit_and_retryable(
     confirmation_screens = tuple(
         screen
         for screen in recorder.screens()
-        if screen.startswith("Create Portfolio Subject\n")
+        if screen.startswith(("Create Portfolio Subject\n", "Vitrine\nConfirm Action\nCreate Portfolio Subject\n"))
         and "Student ID: 00107" in screen
     )
     assert len(confirmation_screens) == 2
@@ -239,7 +239,7 @@ def test_link_flow_requires_explicit_selected_class_and_student(
     confirmation = next(
         screen
         for screen in recorder.screens()
-        if screen.startswith("Confirm Cross-Class Link\n")
+        if screen.startswith(("Confirm Cross-Class Link\n", "Vitrine\nConfirm Action\nConfirm Cross-Class Link\n"))
     )
     assert "Student ID: 00107" in confirmation
     assert "Names or matching IDs did not create this association." in confirmation
@@ -337,7 +337,7 @@ def test_merge_menu_creates_successor_without_rewriting_predecessors(
     confirmation = next(
         screen
         for screen in recorder.screens()
-        if screen.startswith("Merge Portfolio Subjects\n")
+        if screen.startswith(("Merge Portfolio Subjects\n", "Vitrine\nConfirm Action\nMerge Portfolio Subjects\n"))
         and "Affected existing Portfolios" in screen
     )
     assert "Select two or more numbers" not in confirmation

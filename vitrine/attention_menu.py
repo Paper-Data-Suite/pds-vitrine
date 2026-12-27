@@ -6,8 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, TextIO
 
+from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 from pds_core.workspace import resolve_workspace_root
 
+from vitrine import teacher_handoff
 from vitrine.attention import (
     VitrineAttentionQuery,
     VitrineAttentionReportV2,
@@ -266,7 +268,7 @@ def _select_workspace_portfolio_for_action(
             action.action_id,
         )
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Choose Portfolio for next action')
     _write(output, action.label, "")
     if not matching:
         _write(
@@ -478,7 +480,10 @@ def run_attention_menu(
             root,
             VitrineAttentionQuery(portfolio_id=portfolio_id),
         )
-        clear_fn()
+        teacher_handoff.begin_screen(
+            output, clear_fn, "Attention / Next Actions",
+            context_line="All Portfolios" if portfolio_id is None else "Current Portfolio",
+        )
         _render_teacher_attention(
             output,
             report,
@@ -498,15 +503,19 @@ def run_attention_menu(
             "",
             "T. Technical details / provenance",
             "B. Back",
+            "M. Main Menu",
+            "Q. Quit",
         )
         try:
+            teacher_handoff.notes_hint(output)
             choice = input_fn("Choice (Enter to return): ").strip()
+            teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         except (EOFError, KeyboardInterrupt):
             return
-        if not choice or choice.casefold() == "b":
+        if not choice or parse_navigation_choice(choice) is NavigationChoice.BACK:
             return
         if choice.casefold() == "t":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Attention / Next Actions')
             _render_attention_technical_details(
                 output,
                 report,

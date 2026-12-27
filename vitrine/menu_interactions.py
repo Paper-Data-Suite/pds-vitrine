@@ -17,6 +17,7 @@ from pds_core.menu_navigation import (
     parse_navigation_choice,
 )
 
+from vitrine import teacher_handoff
 from vitrine.menu_types import ClearFunction, InputFunction
 
 GUIDED_MENU_INTERACTION_CONTRACT_VERSION = "vitrine_guided_menu_interaction_v1"
@@ -106,7 +107,7 @@ def confirm_exact_phrase(
 
     mismatch = False
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Confirm Action')
         render_review()
         _write(output, "")
         if mismatch:

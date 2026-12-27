@@ -148,7 +148,7 @@ def test_activation_flow_clears_revision_list_before_confirmation(
     confirmation = next(
         screen
         for screen in recorder.screens()
-        if screen.startswith("Activate Profile Revision\n")
+        if screen.startswith(("Activate Profile Revision\n", "Vitrine\nConfirm Action\nActivate Profile Revision\n"))
         and "Requirements:" in screen
     )
     assert "profile_growth@1" in confirmation
@@ -195,7 +195,7 @@ def test_activation_confirmation_mismatch_is_explicit_and_retryable(
     confirmation_screens = tuple(
         screen
         for screen in recorder.screens()
-        if screen.startswith("Activate Profile Revision\n")
+        if screen.startswith(("Activate Profile Revision\n", "Vitrine\nConfirm Action\nActivate Profile Revision\n"))
         and "Requirements:" in screen
     )
     assert len(confirmation_screens) == 2
@@ -220,7 +220,7 @@ def test_view_profile_is_compact_after_selection(
         clear_fn=recorder.clear,
     )
     detail = next(
-        screen for screen in recorder.screens() if screen.startswith("Growth Profile r1\n")
+        screen for screen in recorder.screens() if screen.startswith(("Growth Profile r1\n", "Vitrine\nPortfolio Profile Details\nGrowth Profile r1\n"))
     )
     assert "Profile: profile_growth@1" in detail
     assert "Requirements: 3" in detail

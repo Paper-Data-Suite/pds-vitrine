@@ -161,11 +161,16 @@ def main() -> None:
         "vitrine_export_verification_problem"
     ] == 1
     cases.append("actual_integrity_required")
+    # #123 is a major-release gate; keep receipt groups distinct.
+    from scripts.issue123_teacher_journey import exercise as exercise_teacher_menus
+    teacher_cases = exercise_teacher_menus(root / "teacher-experience")
     print(json.dumps({
         "status": "VITRINE_ISSUE120_INSTALLED_SYNTHETIC_PASS",
         "core": metadata.version("pds-core"), "vitrine": metadata.version("pds-vitrine"),
         "platform": platform.system(), "machine": platform.machine(),
         "python": platform.python_version(), "cases": cases,
+        "teacher_experience_cases": teacher_cases,
+        "teacher_experience_status": "VITRINE_ISSUE123_INSTALLED_SYNTHETIC_PASS",
         "production_modified": False, "managed_admission": False,
         "fixture_producer_test_doubles": True,
     }, sort_keys=True))

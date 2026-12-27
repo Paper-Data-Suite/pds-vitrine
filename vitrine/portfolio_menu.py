@@ -10,6 +10,7 @@ from pds_core.academic_catalog import PublicationCatalogQuery
 from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 from pds_core.workspace import resolve_workspace_root
 
+from vitrine import teacher_handoff
 from vitrine.attention_menu import run_attention_menu
 from vitrine.candidate_discovery_presentation import (
     CandidateDiscoverySummary,
@@ -171,8 +172,8 @@ def _choose_portfolio(
     clear_fn: ClearFunction,
 ) -> str | None:
     values = list_portfolios(root)
-    clear_fn()
-    _write(output, "Open Portfolio", "")
+    teacher_handoff.begin_screen(output, clear_fn, 'Open Portfolio', legacy='Open Portfolio')
+    _write(output, "")
     if not values:
         _write(output, "No Portfolios exist yet.")
         _pause(input_fn)
@@ -409,7 +410,7 @@ def _candidate_discovery_workflow(
     summary = build_candidate_discovery_summary(discovery)
 
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Candidate Discovery')
         _render_discovery_summary(output, summary)
         _write(
             output,
@@ -433,7 +434,7 @@ def _candidate_discovery_workflow(
             )
             return
         if choice.casefold() == "t":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Candidate Discovery')
             _render_discovery_technical_details(output, discovery)
             _pause(input_fn)
             continue
@@ -512,7 +513,11 @@ def _overview_workflow(
 ) -> None:
     while True:
         view = build_teacher_portfolio_overview(root, portfolio_id)
-        clear_fn()
+        teacher_handoff.begin_screen(
+            output, clear_fn, "Portfolio Overview",
+            context_line=("Current Portfolio · " + teacher_term(view.purpose_kind)
+                          if view.purpose_kind else "Current Portfolio"),
+        )
         _render_teacher_portfolio_overview(output, view)
         _write(
             output,
@@ -523,9 +528,11 @@ def _overview_workflow(
             "M. Main Menu",
             "Q. Quit",
         )
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         if choice.casefold() == "t":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Overview')
             _render_portfolio_technical_details(output, view)
             _pause(input_fn)
             continue
@@ -672,7 +679,7 @@ def _profile_binding_workflow(
     clear_fn: ClearFunction,
     actor: ActorAttribution | None,
 ) -> None:
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Profile Binding')
     binding = get_portfolio_profile_binding(root, portfolio_id)
     if binding is not None:
         revision = get_profile_revision(root, binding.profile_revision)
@@ -779,7 +786,7 @@ def _profile_binding_workflow(
 
     def render_current_binding(success_heading: str) -> None:
         current_binding = get_portfolio_profile_binding(root, portfolio_id)
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Profile Binding Result')
         if current_binding is None:
             _write(
                 output,
@@ -867,7 +874,7 @@ def _profile_binding_workflow(
         render_context()
 
     if analysis.blocked:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Profile Binding')
         render_migration_review()
         _write(
             output,
@@ -1164,7 +1171,7 @@ def _portfolio_context(
 ) -> None:
     while True:
         detail = show_portfolio(root, portfolio_id)
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, "Portfolio", context_line="Current Portfolio")
         _write(
             output,
             f"Portfolio — {detail.summary.title_snapshot or detail.summary.subject_display_label or portfolio_id}",
@@ -1183,12 +1190,13 @@ def _portfolio_context(
             "M. Main Menu",
             "Q. Quit",
         )
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Help', legacy='Portfolio Help')
             _write(
                 output,
-                "Portfolio Help",
                 "",
                 "Candidate review does not create a Selection.",
                 "Student Reflection is paper-first; typed entry is fallback.",
@@ -1199,7 +1207,7 @@ def _portfolio_context(
             continue
         if _navigation(choice) is not None:
             return
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio')
         if choice == "1":
             _overview_workflow(
                 root=root,
@@ -1318,10 +1326,9 @@ def run_portfolio_menu(
     root = resolve_workspace_root(workspace_root)
     session_actor = actor
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolios', legacy='Portfolios')
         _write(
             output,
-            "Portfolios",
             "",
             "1. Create Portfolio for Student",
             "2. Open Portfolio",
@@ -1331,12 +1338,13 @@ def run_portfolio_menu(
             "M. Main Menu",
             "Q. Quit",
         )
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Help', legacy='Portfolio Help')
             _write(
                 output,
-                "Portfolio Help",
                 "",
                 "Create a Portfolio by choosing an exact Core class and roster student.",
                 "Cross-class identity is explicit; names and repeated IDs never auto-link.",
@@ -1383,8 +1391,8 @@ def run_portfolio_menu(
                         actor=session_actor,
                     )
             elif choice == "3":
-                clear_fn()
-                _write(output, "Portfolios", "")
+                teacher_handoff.begin_screen(output, clear_fn, 'Portfolios', legacy='Portfolios')
+                _write(output, "")
                 values = list_portfolios(root)
                 if not values:
                     _write(output, "No Portfolios exist yet.")
@@ -1395,10 +1403,9 @@ def run_portfolio_menu(
                 _write(output, "Please choose 1-3, H, B, M, or Q.")
                 _pause(input_fn)
         except (ValueError, RuntimeError) as exc:
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio workflow problem', legacy='Portfolio workflow problem')
             _write(
                 output,
-                "Portfolio workflow problem",
                 "",
                 f"{getattr(exc, 'code', exc.__class__.__name__)}: {exc}",
             )

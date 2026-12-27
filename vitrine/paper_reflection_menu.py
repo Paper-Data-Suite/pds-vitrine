@@ -14,6 +14,7 @@ from pds_core.menu_navigation import (
 )
 from pds_core.workspace import resolve_workspace_root
 
+from vitrine import teacher_handoff
 from vitrine.curation_services import CurationWorkflowError, _clock
 from vitrine.menu_interactions import confirm_exact_phrase
 from vitrine.menu_types import ClearFunction, InputFunction
@@ -544,7 +545,7 @@ def _prepare_print_flow(
         authority_gate=dependencies.curation_authority_gate,
         student_display_name=link.display_name or overview.subject_label,
     )
-    clear_fn()
+    teacher_handoff.begin_screen(output, clear_fn, 'Prepare Reflection Packet')
     _report_packet(output, packet)
     _pause(input_fn)
 
@@ -851,10 +852,9 @@ def _review_returned_flow(
             clock=_clock,
         )
         reflection = _one_reflection(finalized.records)
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Student Reflection recorded.', legacy='Student Reflection recorded.')
         _write(
             output,
-            "Student Reflection recorded.",
             "",
             f"Student author: {overview.subject_label or reflection.author.actor_id}",
             f"Recorded by: {mutation_actor.actor_id}",
@@ -863,10 +863,9 @@ def _review_returned_flow(
         )
         _pause(input_fn)
     except (PaperReflectionReviewError, CurationWorkflowError, RuntimeError) as error:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Returned Reflection review could not be completed safely.', legacy='Returned Reflection review could not be completed safely.')
         _write(
             output,
-            "Returned Reflection review could not be completed safely.",
             str(error),
             "",
             "No automatic target, rescan, or student substitution was made.",
@@ -938,10 +937,9 @@ def _complete_recording_flow(
             clock=_clock,
         )
         reflection = _one_reflection(finalized.records)
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Student Reflection recorded.', legacy='Student Reflection recorded.')
         _write(
             output,
-            "Student Reflection recorded.",
             "",
             f"Student author ID: {reflection.author.actor_id}",
             f"Recorded by: {mutation_actor.actor_id}",
@@ -950,10 +948,9 @@ def _complete_recording_flow(
         )
         _pause(input_fn)
     except (CurationWorkflowError, RuntimeError) as error:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Confirmed Reflection could not be recorded safely.', legacy='Confirmed Reflection could not be recorded safely.')
         _write(
             output,
-            "Confirmed Reflection could not be recorded safely.",
             str(error),
         )
         _pause(input_fn)
@@ -975,7 +972,7 @@ def run_paper_reflection_menu(
     root = resolve_workspace_root(workspace_root)
     while True:
         view = build_paper_reflection_workflow_view(root, portfolio_id)
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Student Reflection')
         _render_workflow(output, view)
         actions: list[str] = []
         if any(item.status == "not_issued" for item in view.requirements):
@@ -1004,16 +1001,18 @@ def run_paper_reflection_menu(
             "M. Main Menu",
             "Q. Quit",
         )
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         if choice.casefold() == "t":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Student Reflection')
             _render_technical(output, view)
             _pause(input_fn)
             continue
         if choice == "1" and any(
             item.status == "not_issued" for item in view.requirements
         ):
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Student Reflection')
             _prepare_print_flow(
                 root=root,
                 portfolio_id=portfolio_id,
@@ -1029,7 +1028,7 @@ def run_paper_reflection_menu(
             item.status == "issued_awaiting_return"
             for item in view.requirements
         ):
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Student Reflection')
             _reprint_flow(
                 root=root,
                 portfolio_id=portfolio_id,
@@ -1042,7 +1041,7 @@ def run_paper_reflection_menu(
             item.status == "returned_needs_review"
             for item in view.requirements
         ):
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Student Reflection')
             _review_returned_flow(
                 root=root,
                 portfolio_id=portfolio_id,
@@ -1059,7 +1058,7 @@ def run_paper_reflection_menu(
             item.status == "confirmed_needs_recording"
             for item in view.requirements
         ):
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Student Reflection')
             _complete_recording_flow(
                 root=root,
                 portfolio_id=portfolio_id,

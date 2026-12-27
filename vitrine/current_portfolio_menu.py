@@ -8,6 +8,7 @@ from typing import TextIO, TypeVar
 
 from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 
+from vitrine import teacher_handoff
 from vitrine.current_portfolio_build import (
     CurrentPortfolioBuildPreparation,
     prepare_current_portfolio_build,
@@ -361,7 +362,7 @@ def _run_post_build_continuation(
     clear_fn: ClearFunction,
 ) -> None:
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Build Result')
         _print_result(result, output)
         available = _presentation_available(result)
         _write(output, "")
@@ -384,7 +385,7 @@ def _run_post_build_continuation(
         if navigation is NavigationChoice.BACK:
             return
         if raw.casefold() == "t":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Build Result')
             _print_result_technical_details(result, output)
             _pause(input_fn)
             continue
@@ -428,11 +429,11 @@ def _run_post_build_continuation(
                     "This is local file access; no delivery or sharing is recorded.",
                 )
         except PortfolioOutputOpenError as error:
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Build Result')
             _render_post_build_problem(output, error)
             _pause(input_fn)
             continue
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Build Result')
         _write(output, *message)
         _pause(input_fn)
 
@@ -474,7 +475,7 @@ def run_current_portfolio_build_export_menu(
     """Prepare, explicitly confirm, and execute the first-party Current Portfolio."""
 
     try:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Build and Export Current Portfolio')
         working = prepare_working_composition(root, portfolio_id)
         if working.disposition != "reuse_exact_current":
             _write(
@@ -567,7 +568,7 @@ def run_current_portfolio_build_export_menu(
         preparation = acknowledged_preparation
 
         if not preparation.ready_for_plan_execution:
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Build and Export Current Portfolio')
             print_teacher_current_portfolio_preparation(preparation, output=output)
             _write(
                 output,
@@ -613,7 +614,7 @@ def run_current_portfolio_build_export_menu(
         def handle_confirmation_action(value: str) -> bool:
             if value.casefold() != "t":
                 return False
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Technical Details')
             print_current_portfolio_technical_details(
                 preparation,
                 output=output,

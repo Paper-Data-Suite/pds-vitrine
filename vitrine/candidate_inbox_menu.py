@@ -13,6 +13,7 @@ from pds_core.menu_navigation import (
 )
 from pds_core.workspace import WorkspaceRootError, resolve_workspace_root
 
+from vitrine import teacher_handoff
 from vitrine.candidate_evidence_preview_menu import run_candidate_evidence_preview
 from vitrine.candidate_inbox import (
     CandidateInboxDetail,
@@ -127,10 +128,9 @@ def _filter_menu(
     clear_fn: ClearFunction,
 ) -> None:
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Candidate Inbox Filters', legacy='Candidate Inbox Filters')
         _write(
             output,
-            "Candidate Inbox Filters",
             "",
             f"Current: {_filter_summary(filters)}",
             "",
@@ -144,7 +144,7 @@ def _filter_menu(
         print_navigation_options(file=output)
         choice = _read(input_fn, "Choice: ")
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Candidate Inbox Filters')
             _show_help(output, input_fn)
             continue
         navigation = _nav(choice)
@@ -374,7 +374,7 @@ def _candidate_detail_menu(
     actor: ActorAttribution | None,
 ) -> None:
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Candidate Details')
         _render_detail(output, detail)
         _write(
             output,
@@ -383,11 +383,13 @@ def _candidate_detail_menu(
             "T. Technical details / provenance",
         )
         print_navigation_options(file=output)
+        teacher_handoff.notes_hint(output)
         choice = _read(
             input_fn,
             "V to view evidence, T for technical details, or navigation choice "
             "(Enter to return): ",
         )
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         if not choice or _nav(choice) is NavigationChoice.BACK:
             return
         if choice.casefold() == "v":
@@ -402,12 +404,12 @@ def _candidate_detail_menu(
             )
             continue
         if choice.casefold() == "t":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Candidate Details')
             _render_technical_detail(output, detail)
             _pause(input_fn)
             continue
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Candidate Details')
             _show_help(output, input_fn)
             continue
         _write(output, "That Candidate detail choice is not available.")
@@ -429,7 +431,7 @@ def run_candidate_inbox_menu(
     filters = CandidateInboxMenuFilters(portfolio_id=portfolio_id)
     workflow_dependencies = dependencies or default_workflow_dependencies()
     while True:
-        clear_fn()
+        teacher_handoff.begin_screen(output, clear_fn, 'Candidate Inbox')
         try:
             root = resolve_workspace_root(workspace_root)
             result = list_candidate_inbox(root, filters.query())
@@ -439,7 +441,7 @@ def run_candidate_inbox_menu(
             print_navigation_options(file=output)
             choice = _read(input_fn, "F for filters or navigation choice: ")
             if choice.casefold() == "h":
-                clear_fn()
+                teacher_handoff.begin_screen(output, clear_fn, 'Candidate Inbox')
                 _show_help(output, input_fn)
                 continue
             if choice.casefold() == "f":
@@ -494,9 +496,11 @@ def run_candidate_inbox_menu(
             _write(output, "No visible Candidate inbox entries match.")
         _write(output, "", "F. Filters")
         print_navigation_options(file=output)
+        teacher_handoff.notes_hint(output)
         choice = _read(input_fn, "Entry number, F, or navigation choice: ")
+        teacher_handoff.notes_from_safe_menu(choice, input_fn=input_fn, output=output, workspace_root=root)
         if choice.casefold() == "h":
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Candidate Inbox')
             _show_help(output, input_fn)
             continue
         if choice.casefold() == "f":
@@ -511,7 +515,7 @@ def run_candidate_inbox_menu(
             return
         if choice.isdecimal() and 1 <= int(choice) <= len(result.items):
             selected = result.items[int(choice) - 1]
-            clear_fn()
+            teacher_handoff.begin_screen(output, clear_fn, 'Candidate Inbox')
             try:
                 detail = get_candidate_inbox_detail(root, selected.entry_id)
             except CandidateInboxError as error:
