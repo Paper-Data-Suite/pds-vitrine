@@ -9,13 +9,13 @@ def test_issue111_validator_passes_without_nested_pytest() -> None:
 
 
 def test_issue103_advances_issue111_core_qualification_to_released_066() -> None:
-    assert verify_core_wheel.EXPECTED_CORE_VERSION == "0.6.6"
+    assert verify_core_wheel.EXPECTED_CORE_VERSION == "0.6.9"
     assert (
         verify_core_wheel.EXPECTED_CORE_WHEEL_FILENAME
-        == "pds_core-0.6.6-py3-none-any.whl"
+        == "pds_core-0.6.9-py3-none-any.whl"
     )
     assert verify_core_wheel.EXPECTED_CORE_WHEEL_SHA256 == (
-        "d6d21e426092b0329bcfd69b6fbee44c345edc46794a914d847d5ea73a2b7301"
+        "1a0dd68593106c74a7dcb159cc642d424199f52708ea04385df129a430d3a9f4"
     )
 
 

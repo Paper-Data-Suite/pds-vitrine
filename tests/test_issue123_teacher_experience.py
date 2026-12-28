@@ -252,3 +252,31 @@ def test_every_existing_explicit_screen_boundary_uses_shared_header():
                 assert any(isinstance(x, ast.Call) and ast.unparse(x.func) == "teacher_handoff.header"
                            and x.lineno == node.lineno + 1 for x in ast.walk(tree))
     assert count >= 179
+
+
+@pytest.mark.skipif(not teacher_handoff.notes_available(), reason="Notes required")
+@pytest.mark.parametrize(("exit_name", "durability", "expected"), [
+    ("FAILED", "NO_CHANGE", "Notes & Tasks failed."),
+    ("UNAVAILABLE", "NO_CHANGE", "Notes & Tasks is unavailable."),
+    ("CANCELLED", "NO_CHANGE", "Notes & Tasks cancelled."),
+    ("QUIT", "PARTIAL", "Some changes saved"),
+    ("QUIT", "INDETERMINATE", "Save status uncertain"),
+])
+def test_notes_receipt_survives_redraw_or_quit(tmp_path, monkeypatch, exit_name, durability, expected):
+    from pds_core import teacher_context as ctx
+    from pds_core import teacher_menus
+
+    monkeypatch.setenv("PDS_WORKSPACE_ROOT", str(tmp_path))
+    def controller(request, **_kwargs):
+        return ctx.SharedTeacherMenuResult(
+            request.return_token, ctx.TeacherMenuExit[exit_name], ctx.TeacherDurability[durability],
+            frozenset() if durability == "NO_CHANGE" else frozenset({ctx.TeacherChangeScope.NOTES}),
+            "Private untrusted details",
+        )
+    monkeypatch.setattr(teacher_menus, "run_notes_tasks_menu", controller)
+    keys = iter(["7", "Q"])
+    out = io.StringIO()
+    run_menu(input_fn=lambda _: next(keys), output=out, interactive=True,
+             clear_fn=lambda: (out.seek(0), out.truncate()))
+    assert expected in out.getvalue()
+    assert "Private untrusted details" not in out.getvalue()

@@ -32,22 +32,22 @@ private records to recreate them.
 
 ## Release baseline
 
-This integration is developed and qualified against:
+The current development matrix uses the following releases.
 
 | Component | Baseline | Relationship |
 | --- | --- | --- |
-| PDS Core | 0.6.3 | required runtime and module-operations contract |
-| ScoreForm | 0.11.0 | existing producer compatibility anchor only |
-| Quillan | 0.10.0 | existing producer compatibility anchor only |
-| Concord | 0.3.0 | existing producer compatibility anchor only |
-| Meridian | 0.2.0 | sibling module-operations precedent only |
-| Paper Data Suite shell | 0.1.0 release line | downstream consumer; no runtime dependency |
+| PDS Core | 0.6.9 | required runtime and module-operations contract |
+| ScoreForm | 0.14.0 | installed producer check |
+| Quillan | 0.11.1 | installed producer check |
+| Concord | 0.3.4 | installed producer check |
+| Meridian | historical 0.2.0 | sibling module-operations precedent only |
+| Paper Data Suite shell | historical 0.1.0 | downstream consumer; no runtime dependency |
 | Portia | no required published baseline | no runtime dependency |
 
 Vitrine retains exactly this runtime requirement:
 
 ```text
-pds-core>=0.6.3,<0.7
+pds-core>=0.6.6,<0.7
 ```
 
 No ScoreForm, Quillan, Concord, Meridian, Portia, or Paper Data Suite shell runtime

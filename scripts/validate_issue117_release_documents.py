@@ -136,7 +136,7 @@ def validate(root: Path = ROOT) -> tuple[str, ...]:
         findings.append(f"cannot inspect authoritative source version: {exc}")
 
     checks = (
-        ("README.md", ("v0.4.0 release preparation", EXPECTED_CORE, "Core v0.6.6")),
+        ("README.md", ("Vitrine v0.4.0", EXPECTED_CORE, "Core v0.6.9")),
         ("docs/README.md", ("v0.4.0 release preparation", "v0.3.0 release audit")),
         (
             "CHANGELOG.md",

@@ -28,6 +28,7 @@ def test_validate_creates_without_saving(
 def test_set_and_reset_use_core_configuration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.delenv("PDS_WORKSPACE_ROOT", raising=False)
     config_home = tmp_path / "config"
     monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
     workspace = tmp_path / "workspace"

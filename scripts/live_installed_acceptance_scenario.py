@@ -88,10 +88,10 @@ def _origin(name: str) -> Path:
     return Path(raw).resolve()
 
 
-def _require_installed_isolation(repository: Path) -> None:
+def _require_installed_isolation(repository: Path, versions: dict[str, str]) -> None:
     if "PYTHONPATH" in os.environ:
         raise RuntimeError("PYTHONPATH must be absent in the live scenario")
-    for distribution, version in EXPECTED_VERSIONS.items():
+    for distribution, version in versions.items():
         if metadata.version(distribution) != version:
             raise RuntimeError(f"installed version mismatch for {distribution}")
     prefix = Path(sys.prefix).resolve()
@@ -181,6 +181,7 @@ def run(
     portfolio_snapshot: bool = False,
     negative_matrix: bool = False,
     custody_verifier: bool = False,
+    expected_versions: dict[str, str] | None = None,
 ) -> dict[str, object]:
     repository = repository.resolve(strict=True)
     workspace = workspace.resolve()
@@ -190,7 +191,7 @@ def run(
     if workspace.is_relative_to(repository) or work_root.is_relative_to(repository):
         raise RuntimeError("installed acceptance roots must remain outside the repository")
     work_root.mkdir(parents=True, exist_ok=True)
-    _require_installed_isolation(repository)
+    _require_installed_isolation(repository, expected_versions or EXPECTED_VERSIONS)
 
     ids = DeterministicIds()
     standards = _stage(

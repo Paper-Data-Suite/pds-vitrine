@@ -36,7 +36,7 @@ def _run(command: list[str], *, cwd: Path, env: dict[str, str]) -> str:
 
 
 def smoke(vitrine_wheel: Path, core_wheel: Path) -> None:
-    # Authenticate the exact published Core 0.6.6 artifact before creating
+    # Authenticate the exact published Core 0.6.9 artifact before creating
     # the isolated environment.
     _run(
         [
@@ -116,7 +116,7 @@ from vitrine.snapshot_custody import (
     release_snapshot_series_lock,
 )
 
-assert importlib.metadata.version("pds-core") == "0.6.6"
+assert importlib.metadata.version("pds-core") == "0.6.9"
 assert importlib.metadata.version("pds-vitrine") == "0.4.0"
 
 requirements = tuple(
@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         smoke(args.vitrine_wheel, args.core_wheel)
-        print("PASS Issue #111 / #103 Core 0.6.6 installed-wheel acceptance")
+        print("PASS Issue #111 / #103 Core 0.6.9 installed-wheel acceptance")
         return 0
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Issue #111 wheel smoke failed: {error}", file=sys.stderr)

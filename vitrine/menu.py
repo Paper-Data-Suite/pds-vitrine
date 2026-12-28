@@ -28,10 +28,8 @@ from vitrine.workflow_context import (
     default_workflow_dependencies,
 )
 from vitrine.workspace import (
-    reset_workspace,
-    set_workspace,
+    WorkspaceReview,
     show_workspace,
-    validate_workspace,
 )
 
 
@@ -138,83 +136,41 @@ def _workspace_menu(
                 teacher_handoff.begin_screen(output, clear_fn, 'Current Workspace')
                 _render_workspace_status(output)
                 _pause(input_fn)
-            elif choice == "2":
-                teacher_handoff.begin_screen(output, clear_fn, 'Set Workspace Folder')
-                raw_path = _read(input_fn, "Workspace folder: ")
-                if not raw_path:
-                    continue
+            elif choice in {"2", "3", "4"}:
+                action, title = {
+                    "2": ("set", "Set Workspace Folder"),
+                    "3": ("create", "Validate / Create Workspace"),
+                    "4": ("reset", "Reset Workspace Preference"),
+                }[choice]
+                path = None
+                if action == "set":
+                    teacher_handoff.begin_screen(output, clear_fn, "Set Workspace Folder")
+                    path = _read(input_fn, "Workspace folder: ")
+                    if not path:
+                        continue
+                review = WorkspaceReview.capture(action, path)
 
-                def render_set_review() -> None:
-                    _write_lines(
-                        output,
-                        "Set Workspace Folder",
-                        "",
-                        f"Selected workspace: {Path(raw_path)}",
-                        "",
-                        "This changes only the saved workspace preference.",
-                    )
+                def render_review() -> None:
+                    _write_lines(output, title, "", f"Workspace: {review.current.root}",
+                                 f"Source: {review.current.source}",
+                                 f"Saved preference: {review.saved or '(none)'}")
+                    if review.target is not None:
+                        _write_lines(output, f"Selected workspace: {review.target.root}",
+                                     "Saving may initialize the selected workspace.")
+                    elif action == "reset":
+                        _write_lines(output, "Resetting the preference does not delete any workspace files.")
+                    else:
+                        _write_lines(output, "Validation creates missing workspace structure only when needed.")
 
-                if _confirm(
-                    input_fn=input_fn,
-                    output=output,
-                    clear_fn=clear_fn,
-                    word="SET",
-                    render_review=render_set_review,
-                ):
-                    result = set_workspace(raw_path)
-                    teacher_handoff.begin_screen(output, clear_fn, 'Workspace Result')
-                    action = "Created and saved" if result.created else "Saved"
-                    _write_lines(output, f"{action}: {result.root}")
-                    _pause(input_fn)
-            elif choice == "3":
-                def render_create_review() -> None:
-                    _write_lines(
-                        output,
-                        "Validate / Create Workspace",
-                        "",
-                    )
-                    _render_workspace_status(output)
-                    _write_lines(
-                        output,
-                        "",
-                        "Validation creates missing workspace structure only when needed.",
-                    )
-
-                if _confirm(
-                    input_fn=input_fn,
-                    output=output,
-                    clear_fn=clear_fn,
-                    word="CREATE",
-                    render_review=render_create_review,
-                ):
-                    result = validate_workspace()
-                    teacher_handoff.begin_screen(output, clear_fn, 'Workspace Result')
-                    action = "Created" if result.created else "Validated"
-                    _write_lines(output, f"{action}: {result.root}")
-                    _pause(input_fn)
-            elif choice == "4":
-                def render_reset_review() -> None:
-                    _write_lines(
-                        output,
-                        "Reset Workspace Preference",
-                        "",
-                        "Resetting the preference does not delete any workspace files.",
-                    )
-
-                if _confirm(
-                    input_fn=input_fn,
-                    output=output,
-                    clear_fn=clear_fn,
-                    word="RESET",
-                    render_review=render_reset_review,
-                ):
-                    removed = reset_workspace()
-                    teacher_handoff.begin_screen(output, clear_fn, 'Workspace Result')
-                    message = (
-                        "Cleared saved workspace preference."
-                        if removed
-                        else "No saved workspace preference was set."
-                    )
+                if _confirm(input_fn=input_fn, output=output, clear_fn=clear_fn,
+                            word=action.upper(), render_review=render_review):
+                    message = review.apply()
+                    if action == "set":
+                        teacher_handoff.begin_screen(output, clear_fn, "Saved Workspace")
+                    elif action == "reset":
+                        teacher_handoff.begin_screen(output, clear_fn, "Workspace Preference")
+                    else:
+                        teacher_handoff.begin_screen(output, clear_fn, "Workspace Result")
                     _write_lines(output, message)
                     _pause(input_fn)
             else:
@@ -274,6 +230,7 @@ def run_menu(
                         read_line=lambda: input_fn(""), output=stream)
                     teacher_handoff.record_return_notice(result.message)
                     if result.quit_requested:
+                        teacher_handoff.show_return_notice(stream)
                         return 0
                     continue
                 if choice == "1":
@@ -301,6 +258,7 @@ def run_menu(
                             read_line=lambda: input_fn(""), output=stream)
                         teacher_handoff.record_return_notice(result.message)
                         if result.quit_requested:
+                            teacher_handoff.show_return_notice(stream)
                             return 0
                         continue
                     try:

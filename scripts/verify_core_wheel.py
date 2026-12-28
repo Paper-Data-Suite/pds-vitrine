@@ -1,4 +1,4 @@
-"""Authenticate the exact qualified pds-core v0.6.6 wheel and installation."""
+"""Authenticate the exact qualified pds-core v0.6.9 wheel and installation."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from pathlib import Path
 
 CORE_DISTRIBUTION_NAME = "pds-core"
 CORE_IMPORT_NAME = "pds_core"
-EXPECTED_CORE_VERSION = "0.6.6"
-EXPECTED_CORE_WHEEL_FILENAME = "pds_core-0.6.6-py3-none-any.whl"
+EXPECTED_CORE_VERSION = "0.6.9"
+EXPECTED_CORE_WHEEL_FILENAME = "pds_core-0.6.9-py3-none-any.whl"
 EXPECTED_CORE_WHEEL_SHA256 = (
-    "d6d21e426092b0329bcfd69b6fbee44c345edc46794a914d847d5ea73a2b7301"
+    "1a0dd68593106c74a7dcb159cc642d424199f52708ea04385df129a430d3a9f4"
 )
 
 
@@ -72,7 +72,7 @@ def verify_core_wheel(path: str | Path) -> None:
     if metadata["Name"] != CORE_DISTRIBUTION_NAME:
         raise CoreVerificationError("Core wheel distribution name is not pds-core.")
     if metadata["Version"] != EXPECTED_CORE_VERSION:
-        raise CoreVerificationError("Core wheel version is not exactly 0.6.6.")
+        raise CoreVerificationError("Core wheel version is not exactly 0.6.9.")
 
 
 def verify_installed_core() -> None:
@@ -131,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     ) as exc:
         print(f"Core verification failed: {exc}", file=sys.stderr)
         return 1
-    print("PASS Core v0.6.6 verification")
+    print("PASS Core v0.6.9 verification")
     return 0
 
 

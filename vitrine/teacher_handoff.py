@@ -186,6 +186,14 @@ def visit(
             status.PARTIAL: "Some changes saved; inspect Core.",
             status.INDETERMINATE: "Save status uncertain; inspect Core.",
         }[result.durability]
+        exits = context.TeacherMenuExit
+        outcome = {
+            exits.FAILED: f"{feature} failed.",
+            exits.UNAVAILABLE: f"{feature} is unavailable.",
+            exits.CANCELLED: f"{feature} cancelled.",
+        }.get(result.exit)
+        if outcome:
+            message = f"{outcome} {message}"
         changed = (before != after or result.durability in {status.PARTIAL, status.INDETERMINATE}
                    or (not notes and result.durability is not status.NO_CHANGE))
         return Visit(message + (" Workspace context changed or is uncertain." if changed else ""),
@@ -223,5 +231,6 @@ def notes_from_safe_menu(
                    expected_workspace=workspace_root)
     record_return_notice(result.message)
     if result.quit_requested:
+        show_return_notice(output)
         raise QuitPDS
     raise ReturnToMainMenu

@@ -123,3 +123,40 @@ def test_confirmed_validate_creates_workspace_without_saving(
     assert result == 0
     assert (workspace / ".pds" / "workspace.json").is_file()
     assert not (config / "paper-data-suite" / "config.json").exists()
+
+
+@pytest.mark.parametrize("action", ["SET", "CREATE", "RESET"])
+@pytest.mark.parametrize("drift", ["saved", "override", "none"])
+def test_workspace_review(tmp_path, monkeypatch, action, drift):
+    from pds_core.workspace import load_workspace_config, save_workspace_root
+
+    for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME"):
+        monkeypatch.setenv(key, str(tmp_path))
+    monkeypatch.delenv("PDS_WORKSPACE_ROOT", raising=False)
+    initial, other, selected = (tmp_path / name for name in ("initial", "other", "selected"))
+    save_workspace_root(initial)
+    out = io.StringIO()
+    choices = {"SET": ["2", str(selected)], "CREATE": ["3"], "RESET": ["4"]}
+    keys = iter(["3", *choices[action], action, "", "Q"])
+
+    def read(_):
+        key = next(keys)
+        if key == action:
+            assert str(initial.resolve()) in out.getvalue()
+            if drift == "saved":
+                save_workspace_root(other)
+            if drift == "override":
+                monkeypatch.setenv("PDS_WORKSPACE_ROOT", str(other))
+        return key
+
+    run_menu(input_fn=read, output=out, clear_fn=lambda: None, interactive=False)
+    saved = load_workspace_config().workspace_root
+    assert not other.exists()
+    if drift != "none":
+        assert "Workspace changed" in out.getvalue()
+        assert saved == (other if drift == "saved" else initial).resolve()
+        assert not initial.exists() and not selected.exists()
+    else:
+        assert saved == {"SET": selected.resolve(), "CREATE": initial.resolve(), "RESET": None}[action]
+        assert initial.exists() == (action == "CREATE")
+        assert selected.exists() == (action == "SET")

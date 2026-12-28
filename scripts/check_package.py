@@ -57,6 +57,7 @@ ALLOWED_RUNTIME_FILES = {
     "vitrine/development_adapters.py",
     "vitrine/development_candidate_fixtures.py",
     "vitrine/menu.py",
+    "vitrine/teacher_handoff.py",
     "vitrine/menu_interactions.py",
     "vitrine/identity_state.py",
     "vitrine/profile_state.py",

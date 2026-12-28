@@ -78,7 +78,7 @@ def test_probe_fails_closed_on_mismatched_target(monkeypatch: pytest.MonkeyPatch
                      cwd=tmp_path, environment={})
 
 
-def test_issue117_issue104_installed_probe_uses_current_core_066() -> None:
+def test_issue117_issue104_installed_probe_uses_current_core_069() -> None:
     """The installed-only #104 probe must qualify the active Core, not 0.6.5."""
     import tomllib
 
@@ -89,7 +89,7 @@ def test_issue117_issue104_installed_probe_uses_current_core_066() -> None:
         encoding="utf-8"
     )
     core_version = verify_core_wheel.EXPECTED_CORE_VERSION
-    assert core_version == "0.6.6"
+    assert core_version == "0.6.9"
     assert (
         f'assert metadata.version("pds-core") == "{core_version}"'
         in source
@@ -97,7 +97,7 @@ def test_issue117_issue104_installed_probe_uses_current_core_066() -> None:
     assert 'assert metadata.version("pds-core") == "0.6.5"' not in source
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     assert project["project"]["dependencies"] == [
-        f"pds-core>={core_version},<0.7"
+        "pds-core>=0.6.6,<0.7"
     ]
 
 

@@ -227,25 +227,25 @@ def _validate_package_boundary() -> None:
 def _validate_core_qualification() -> None:
     verifier = (ROOT / "scripts/verify_core_wheel.py").read_text(encoding="utf-8")
     for marker in (
-        'EXPECTED_CORE_VERSION = "0.6.6"',
-        'EXPECTED_CORE_WHEEL_FILENAME = "pds_core-0.6.6-py3-none-any.whl"',
-        "d6d21e426092b0329bcfd69b6fbee44c345edc46794a914d847d5ea73a2b7301",
+        'EXPECTED_CORE_VERSION = "0.6.9"',
+        'EXPECTED_CORE_WHEEL_FILENAME = "pds_core-0.6.9-py3-none-any.whl"',
+        "1a0dd68593106c74a7dcb159cc642d424199f52708ea04385df129a430d3a9f4",
     ):
         if marker not in verifier:
             raise RuntimeError(
-                f"Core 0.6.6 exact qualification anchor is missing: {marker}"
+                f"Core 0.6.9 exact qualification anchor is missing: {marker}"
             )
 
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     active = workflow.split("\n  live_installed_acceptance:\n", 1)[0]
     for marker in (
-        "pds_core-0.6.6-py3-none-any.whl",
-        "releases/download/v0.6.6/pds_core-0.6.6-py3-none-any.whl",
+        "pds_core-0.6.9-py3-none-any.whl",
+        "releases/download/v0.6.9/pds_core-0.6.9-py3-none-any.whl",
         'python scripts/validate_repository.py --core-wheel "$env:PDS_CORE_WHEEL"',
     ):
         if marker not in active:
             raise RuntimeError(
-                f"active qualification is missing Core 0.6.6 marker: {marker}"
+                f"active qualification is missing Core 0.6.9 marker: {marker}"
             )
 
 

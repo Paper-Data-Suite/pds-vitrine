@@ -1,15 +1,13 @@
 # Vitrine Documentation
 
-Vitrine v0.3.0 is **RELEASED — VERIFIED**. The current source is in
-**v0.4.0 release preparation** for [issue #117](https://github.com/Paper-Data-Suite/pds-vitrine/issues/117).
-The active source identity `0.4.0` is not proof of a published release. Final
-exact-main qualification, official producer-wheel acceptance, publication and
-independent fresh-download verification remain outstanding.
+Vitrine v0.4.0 is the release baseline. Current development targets v0.5.0.
+See the [current qualification matrix](../README.md#current-status).
+The #117 documents below preserve the v0.4.0 release preparation record.
 
 Vitrine now includes paper-native Reflection, Working Composition v2, teacher-guided
 interactions, student-facing Presentation, Completed Portfolio navigation, and
 completion-aware Attention. Reader Contract v1 compatibility is semantic and
-separate from exact released-wheel qualification; Core v0.6.5 is the runtime floor.
+separate from exact released-wheel qualification; Core v0.6.6 is the runtime floor.
 
 Documents distinguish accepted architecture, runtime contracts, opt-in development
 fixtures, historical release audits, current release qualification, and intentionally

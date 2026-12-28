@@ -5,17 +5,15 @@ provenance, and producing purpose-specific, immutable portfolio snapshots.
 
 ## Current status
 
-Vitrine **v0.3.0 is published and verified**. The current source is
-**v0.4.0 release preparation** under [issue #117](https://github.com/Paper-Data-Suite/pds-vitrine/issues/117):
-its package version has been promoted but the v0.4.0 GitHub Release, exact-wheel
-qualification, artifact hashes, and fresh-download verification are **not yet complete**.
-Do not mistake a source version or successful test run for a published release.
+[Vitrine v0.4.0](https://github.com/Paper-Data-Suite/pds-vitrine/releases/tag/v0.4.0)
+is the released baseline. Development targets v0.5.0 under #119. Development
+wheels still report 0.4.0 until the version freeze. Identify them by commit and
+wheel SHA-256 and keep them separate from published wheels.
 
-The current package requires `pds-core>=0.6.6,<0.7` and exposes optional public
-ScoreForm, Quillan and Concord reader integrations. Compatible producer releases
-are selected by supported Reader Contract v1 semantics, not release numbers; the
-candidate official-wheel qualification matrix passed authenticated installed
-acceptance under Core 0.6.6; final publication qualification remains pending.
+The base dependency is `pds-core>=0.6.6,<0.7`. The current release matrix uses
+Core 0.6.9, ScoreForm 0.14.0, Quillan 0.11.1 and Concord 0.3.4.
+Reader Contract v1 determines producer compatibility. Historical #71, #103
+and #117 audits preserve their original release identities.
 No producer, Meridian, or Portia distribution is an unconditional dependency.
 
 The current teacher-local workflow provides:
@@ -71,18 +69,17 @@ Python >=3.11
 pds-core>=0.6.6,<0.7
 ```
 
-For **source-checkout development**, authenticate Core v0.6.6 and install its
-published wheel before installing Vitrine. No v0.4.0 GitHub Release exists yet as
-a result of promoting the source version:
+For **source-checkout development**, authenticate Core v0.6.9 and install its
+published wheel before installing Vitrine.
 
 ```powershell
-python scripts\verify_core_wheel.py "$HOME\Downloads\pds_core-0.6.6-py3-none-any.whl"
-python -m pip install "$HOME\Downloads\pds_core-0.6.6-py3-none-any.whl"
+python scripts\verify_core_wheel.py "$HOME\Downloads\pds_core-0.6.9-py3-none-any.whl"
+python -m pip install "$HOME\Downloads\pds_core-0.6.9-py3-none-any.whl"
 python -m pip install --no-deps --no-build-isolation -e .
 python -m pip check
 ```
 
-A future release installation must authenticate the **published Vitrine v0.4.0
+A release installation must authenticate the **published Vitrine v0.4.0
 wheel** and its SHA-256 separately. The development editable install above does
 not establish a qualified release artifact.
 
@@ -171,7 +168,7 @@ from vitrine.snapshot_distribution import (
 ## Validation
 
 ```powershell
-.\run_tests.ps1 -CoreWheel C:\path\to\pds_core-0.6.6-py3-none-any.whl
+.\run_tests.ps1 -CoreWheel C:\path\to\pds_core-0.6.9-py3-none-any.whl
 ```
 
 Cross-platform form:
@@ -187,6 +184,20 @@ documentation and representative fixtures; builds distributions; checks
 Twine/package contents; runs the installed-wheel smokes once each;
 runs the combined installed end-to-end acceptance exactly once; and verifies
 repository cleanliness.
+
+The current producer job runs separately with a freshly built candidate.
+Use an offline wheelhouse containing all four official releases and their
+platform dependencies. The runner creates disposable synthetic workspaces,
+checks installed bytes and verifies custody again without producers.
+
+```powershell
+python scripts/qualify_current_producers.py --candidate dist/pds_vitrine-0.4.0-py3-none-any.whl --wheelhouse C:\path\to\wheels
+```
+
+Keep the released Concord 0.3.4 environment separate from Vitrine's paper
+extra until Concord #170 ships. The pending Concord build has the same
+version but a different digest and PDFium requirement. Evidence-only support
+under Concord #189 awaits the distinct producer reader and authority checks.
 
 The dedicated Snapshot acceptance validator can also be run directly:
 
