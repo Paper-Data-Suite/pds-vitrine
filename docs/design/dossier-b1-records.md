@@ -1,9 +1,9 @@
 # B5 record and custody contract for ADR 0010
 
-Proposed, design only. Scope is #124. The [examples](dossier-b1-examples.json)
+Accepted design, implementation pending. Scope is #124. The [examples](dossier-b1-examples.json)
 are projections for review, never installable records. Where this contract
 differs from the earlier drafts, including their optional local reference-only
-path, B5 proposes the following single interpretation.
+path, B5 specifies the following single interpretation.
 
 ## Source reconciliation
 

@@ -1,11 +1,11 @@
 # 0010 — Teacher Evidence Dossiers
 
-**Proposed for maintainer ratification · #124 · #119 Slice 1 · revision B5.**
-This is a design decision for review. No records, permissions, policy, migration or
+**Accepted by maintainer · 2026-12-28 · #124 · #119 Slice 1 · revision B5.**
+[Independent review](https://github.com/Paper-Data-Suite/pds-vitrine/issues/124#issuecomment-8170054184) passed at `f44895061ad3fa9b9a64fafb603e82a89714100b`. No records, permissions, policy, migration or
 release are activated. Accepted ADRs 0001–0009 continue to govern. B5 resolves
 the alternatives in the [earlier proposal](../design/teacher-evidence-dossier-proposal.md)
 and [source draft](../design/teacher-evidence-dossier-source-contract.md).
-The proposed [record contract](../design/dossier-b1-records.md) and
+The accepted [record contract](../design/dossier-b1-records.md) and
 [fictional examples](../design/dossier-b1-examples.json) form part of this decision.
 
 ## Decision and teacher experience
@@ -163,9 +163,7 @@ in-place migration is optional for managed sites only.
 
 ## Disposition
 
-Recommend ratification of the purpose, record graph, audience separation,
-copy-first limits and explicit version transition as one decision. A maintainer
-must accept or amend them before Slice 2. Still unresolved for deployment are
+Slice 2 implementation is authorized. Still unresolved for deployment are
 the institution's identity/grant provider, approved retention and erasure
 schedule, permitted reviewer categories and production media inspection tools.
 Until supplied, refuse affected real operations. No automatic retention timer
