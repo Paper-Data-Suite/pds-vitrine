@@ -1,7 +1,7 @@
 """Linux-only synthetic B5 transition. No application routing or migration command.
 
-Limited to quiescent record-only fixtures in a private disposable workspace.
-A caller retains the exact backup and ordered registration witnesses.
+Limited to quiescent fixtures in a private disposable workspace.
+The caller retains the verified v1 backup for divergence checks.
 """
 
 from __future__ import annotations
@@ -15,7 +15,21 @@ import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+
+from vitrine.models import (
+    ActorAttribution,
+    ProfileRevisionRef,
+    SnapshotEdition,
+    SnapshotEntry,
+    SnapshotExportArtifact,
+)
+from vitrine.snapshot_custody import snapshot_edition_root
+from vitrine.snapshot_distribution import (
+    inspect_snapshot_custody,
+    verify_snapshot_export,
+)
 
 from . import store
 from .dossier import RegistrationIntent
@@ -59,8 +73,11 @@ def _inventory(root: Path) -> dict[str, bytes]:
         for name in dirs + files:
             path = Path(base) / name
             rel = path.relative_to(root)
-            _check(not path.is_symlink() and rel.parts[0] == "state")
+            _check(not path.is_symlink() and rel.parts[0] in ("state", "snapshots"))
             if name in dirs:
+                continue
+            if rel.parts[0] == "snapshots":
+                result[rel.as_posix()] = _read(path, 33554433)[0]
                 continue
             if rel.as_posix() == "state/.locks/write.lock" or rel.parts[:2] == (
                 "state",
@@ -76,6 +93,33 @@ def _inventory(root: Path) -> dict[str, bytes]:
             )
             result[rel.as_posix()] = _read(path, 16777217)[0]
     return result
+
+
+def _verified_snapshots(root: Path) -> set[str]:
+    records = store.load_current_records(root)
+    allowed = set()
+    for record in records:
+        if isinstance(record, SnapshotEdition):
+            folder = snapshot_edition_root(
+                root, record.snapshot_series_id, record.edition_number
+            ).relative_to(root / "vitrine")
+            allowed.add((folder / "internal/manifest.json").as_posix())
+            allowed.update(
+                (folder / "content" / entry.relative_path).as_posix()
+                for entry in records
+                if isinstance(entry, SnapshotEntry)
+                and entry.snapshot_edition == record.reference
+            )
+        elif isinstance(record, SnapshotExportArtifact):
+            result = verify_snapshot_export(
+                root, snapshot_export_artifact_id=record.snapshot_export_artifact_id
+            )
+            allowed.update(
+                (Path(record.relative_path) / item).as_posix()
+                for item in result.verified_file_paths
+            )
+    _check(not inspect_snapshot_custody(root).findings)
+    return allowed
 
 
 def _fail(error: OSError) -> None:
@@ -165,6 +209,22 @@ class DesktopLab:
                 _exact(base / name, data)
         if write or not (self.control / "active.json").exists():
             _check(_inventory(base) == files)
+        # Recheck exact membership even after activation, when newer state
+        # revisions and evidence custody legitimately extend the store.
+        snapshot_root = base / "snapshots"
+        _check(not snapshot_root.is_symlink())
+        actual = set()
+        if snapshot_root.exists():
+            _check(snapshot_root.is_dir())
+            for directory, dirs, names in os.walk(
+                snapshot_root, followlinks=False, onerror=_fail
+            ):
+                for name in dirs + names:
+                    child = Path(directory) / name
+                    _check(not child.is_symlink())
+                    if name in names:
+                        actual.add(child.relative_to(base).as_posix())
+        _check(actual == {name for name in files if name.startswith("snapshots/")})
         active = encode(
             dict(
                 intent_sha256=_hash(intent),
@@ -177,6 +237,9 @@ class DesktopLab:
     def upgrade(self) -> None:
         with self.locked():
             _, _, intent = self.baseline()
+            snapshots = {name for name in self.backup if name.startswith("snapshots/")}
+            _check(snapshots == _verified_snapshots(self.root))
+            self.baseline()
             stage = self.root / ("vitrine-v2-stage-" + self.transaction)
             _check(
                 not list(self.root.glob("vitrine-v2-stage-*"))
@@ -245,11 +308,74 @@ class DesktopLab:
         )
         return rev, digest
 
+    def _history(self) -> tuple[tuple[EvidenceContext, RegistrationIntent], ...]:
+        first, _, active = self.boundary(self.target)
+        _exact(self.control / "active.json", active)
+        current = json.loads(_read(self.target / "state/current.json", 4097)[0])
+        end = current["state_revision"]
+        _check(type(end) is int and first <= end <= first + 10000)
+        revisions = self.target / "state/revisions"
+        _check(
+            {p.name for p in revisions.iterdir()}
+            == {f"{n}.json" for n in range(1, end + 1)}
+        )
+        history = []
+        requests = set()
+        for n in range(first + 1, end + 1):
+            raw = _read(revisions / f"{n}.json", 65537)[0]
+            body = json.loads(raw)["added_records"][0]
+            transaction = body["registration_intent_id"]
+            _check(
+                isinstance(transaction, str)
+                and re.fullmatch("[a-f0-9]{32}", transaction) is not None
+            )
+            path = self.target / "dossier/registrations" / transaction / "intent.json"
+            intent = RegistrationIntent.decode(_read(path, 16385)[0])
+            _check(
+                intent.transaction_id == transaction
+                and intent.request_id not in requests
+            )
+            requests.add(intent.request_id)
+            scope = body["scope"]
+            authority = body["authority_ref"]
+            ctx = EvidenceContext(
+                portfolio_id=scope["portfolio_id"],
+                portfolio_subject_id=scope["portfolio_subject_id"],
+                profile_binding_id=scope["profile_binding_id"],
+                profile_revision=ProfileRevisionRef(**scope["profile_revision"]),
+                actor=ActorAttribution(**body["actor"]),
+                authority_id=authority["id"],
+                authority_revision=authority["revision"],
+                recorded_at=datetime.fromisoformat(body["recorded_at"]),
+                origin_kind=body["origin_kind"],
+            )
+            history.append((ctx, intent))
+        return tuple(history)
+
+    def reconstruct(self) -> tuple[tuple[EvidenceContext, RegistrationIntent], ...]:
+        """Replay the disk chain and verify canonical bytes before returning any record."""
+        with self.locked():
+            try:
+                history = self._history()
+                self._verify(history)
+            except (
+                KeyError,
+                TypeError,
+                IndexError,
+                RecursionError,
+                OverflowError,
+            ) as error:
+                raise ValueError("Malformed evidence history.") from error
+            return history
+
     def reopen(
-        self, history: tuple[tuple[EvidenceContext, RegistrationIntent], ...] = ()
+        self,
+        history: tuple[tuple[EvidenceContext, RegistrationIntent], ...] | None = None,
     ) -> tuple[int, str]:
         with self.locked():
-            return self._verify(history)
+            actual = self._history()
+            _check(history is None or actual == history)
+            return self._verify(actual)
 
     def _successor(self, ctx: EvidenceContext, i: RegistrationIntent) -> bytes:
         return encode(
@@ -265,7 +391,7 @@ class DesktopLab:
 
     def append(
         self,
-        history: tuple[tuple[EvidenceContext, RegistrationIntent], ...],
+        history: tuple[tuple[EvidenceContext, RegistrationIntent], ...] | None,
         ctx: EvidenceContext,
         adapter: SyntheticCustody,
     ) -> None:
@@ -276,7 +402,16 @@ class DesktopLab:
                 and adapter.paths
                 == {k: self.root / p for k, p in i.paths(desktop=True).items()}
             )
-            _check(all(old.evidence_id != i.evidence_id for _, old in history))
+            actual = self._history()
+            _check(history is None or history == actual)
+            history = actual
+            _check(len(history) < 10000)
+            _check(
+                all(
+                    old.evidence_id != i.evidence_id and old.request_id != i.request_id
+                    for _, old in history
+                )
+            )
             rev, digest = self._verify(history)
             _check(not (self.target / f"state/revisions/{rev + 1}.json").exists())
             _check(not adapter.paths["receipt"].exists())

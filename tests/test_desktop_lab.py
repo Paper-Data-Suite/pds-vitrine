@@ -52,11 +52,13 @@ def test_append(lab):
     )
     lab.append((), CTX, adapter)
     assert lab.reopen(((CTX, i),))[0] == 3
+    assert lab.reconstruct() == ((CTX, i),)
     assert load_current_state(lab.root).state_revision == 1
     assert _inventory(lab.root / "vitrine") == lab.backup
     assert adapter.paths["receipt"].is_file()
+    assert lab.reopen()[0] == 3
     with pytest.raises(ValueError):
-        lab.reopen()
+        lab.reopen(())
     adapter.paths["original"].write_bytes(b"x")
     with pytest.raises(ValueError):
         lab.reopen(((CTX, i),))
@@ -114,3 +116,81 @@ def test_existing_target_preserved(lab):
     with pytest.raises(ValueError):
         lab.upgrade()
     assert not lab.control.exists()
+
+
+def test_snapshot_migration(tmp_path):
+    from tests.test_snapshot_bounded_custody_issue111 import _seal_distribution_fixture
+    from vitrine.snapshot_distribution import create_snapshot_directory_export
+
+    setup, plan, sealed = _seal_distribution_fixture(tmp_path)
+    root = setup.workspace
+    export = create_snapshot_directory_export(
+        root,
+        snapshot_series_id=sealed.edition.snapshot_series_id,
+        edition_number=sealed.edition.edition_number,
+        export_plan_id=plan.export_plans[0].export_plan_id,
+        expected_state_revision=setup.state_revision,
+    )
+    (root / ".synthetic-vitrine").write_bytes(b"fictional-only")
+    backup = _inventory(root / "vitrine")
+    lab = DesktopLab(root, "a" * 32, backup, lambda phase: True)
+    lab.upgrade()
+    assert lab.reconstruct() == ()
+    for folder in (sealed.edition_path, export.export_path):
+        files = [f for f in folder.rglob("*") if f.is_file()]
+        assert files
+        for file in files:
+            assert (
+                lab.target / file.relative_to(root / "vitrine")
+            ).read_bytes() == file.read_bytes()
+    foreign = lab.target / "snapshots" / "extra"
+    foreign.write_bytes(b"unexpected")
+    with pytest.raises(ValueError):
+        lab.reconstruct()
+
+
+def test_restart_and_tamper(lab):
+    lab.upgrade()
+    source = lab.root.parent / "fictional-inputs" / "sample.pdf"
+    source.parent.mkdir()
+    source.write_bytes(PDF)
+    expected = []
+    for n in (1, 2):
+        revision, digest = lab.reopen()
+        intent = CTX.bind(
+            replace(
+                BOUND,
+                transaction_id=str(n) * 32,
+                evidence_id=f"doc{n}",
+                request_id=f"request{n}",
+                expected_state_revision=revision,
+                expected_state_sha256=digest,
+            )
+        )
+        adapter = SyntheticCustody(
+            lab.root,
+            source,
+            intent,
+            CTX,
+            lambda *_: True,
+            lambda data, _: data == PDF,
+            desktop=True,
+        )
+        lab.append(None, CTX, adapter)
+        expected.append((CTX, intent))
+    source.unlink()
+    restarted = replace(lab, backup=dict(lab.backup))
+    assert restarted.reconstruct() == tuple(expected)
+    for path in (
+        lab.target / "state/revisions/3.json",
+        adapter.paths["intent"],
+        adapter.paths["original"],
+    ):
+        before = path.read_bytes()
+        path.write_bytes(before + b" ")
+        with pytest.raises(ValueError):
+            restarted.reconstruct()
+        path.write_bytes(before)
+    (lab.target / "state/revisions/5.json").write_bytes(b"uncommitted")
+    with pytest.raises(ValueError):
+        restarted.reopen()
