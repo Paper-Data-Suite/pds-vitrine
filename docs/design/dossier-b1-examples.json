@@ -1,6 +1,6 @@
 {
   "status": "DESIGN_ONLY_NOT_RUN",
-  "contract": "dossier_b4",
+  "contract": "dossier_b5",
   "scope": {
     "portfolio_id": "p01",
     "portfolio_subject_id": "sub01",
@@ -503,7 +503,8 @@
       "name": "interrupted_upgrade",
       "given": "V2 marker durable, pointer still v1",
       "expected": "Block ordinary access and reconcile exact upgrade intent.",
-      "observation": "NOT_RUN"
+      "observation": "NOT_RUN",
+      "mode": "managed_in_place"
     },
     {
       "id": "D25",
@@ -601,35 +602,40 @@
       "name": "pending_v1",
       "given": "Both versions 1 with active intent",
       "expected": "Block use until explicit cancellation or resume.",
-      "observation": "NOT_RUN"
+      "observation": "NOT_RUN",
+      "mode": "managed_in_place"
     },
     {
       "id": "D39",
       "name": "boundary_written",
       "given": "Marker 2 pointer 1 and exact successor exists",
       "expected": "Verify and advance once.",
-      "observation": "NOT_RUN"
+      "observation": "NOT_RUN",
+      "mode": "managed_in_place"
     },
     {
       "id": "D40",
       "name": "reverse_boundary",
       "given": "Marker 1 pointer 2",
       "expected": "Isolate store.",
-      "observation": "NOT_RUN"
+      "observation": "NOT_RUN",
+      "mode": "managed_in_place"
     },
     {
       "id": "D41",
       "name": "receipt_pending",
       "given": "Both versions 2 and pending matching intent",
       "expected": "Read back chain and finish receipt once.",
-      "observation": "NOT_RUN"
+      "observation": "NOT_RUN",
+      "mode": "managed_in_place"
     },
     {
       "id": "D42",
       "name": "legacy_active",
       "given": "Cannot exclude prior reader",
       "expected": "Defer upgrade before mutation.",
-      "observation": "NOT_RUN"
+      "observation": "NOT_RUN",
+      "mode": "managed_in_place"
     },
     {
       "id": "D43",
@@ -678,6 +684,70 @@
       "name": "unrelated_write",
       "given": "Unrelated Portfolio advances state",
       "expected": "Reload state and retain identical review only after revalidation.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D50",
+      "name": "desktop_copy",
+      "given": "Verified local v1 with backup and authority",
+      "expected": "Activate verified sibling. Preserve v1 unchanged.",
+      "mode": "desktop_copy",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D51",
+      "name": "copy_interrupt",
+      "given": "Power loss while staging",
+      "expected": "No active v2. Recover exact intent before ordinary use.",
+      "mode": "desktop_copy",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D52",
+      "name": "rename_interrupt",
+      "given": "Complete target without active record",
+      "expected": "Verify both stores and intent before activation.",
+      "mode": "desktop_copy",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D53",
+      "name": "activation_retry",
+      "given": "Activation durable but success response lost",
+      "expected": "Read back once without recopy.",
+      "mode": "desktop_copy",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D54",
+      "name": "legacy_drift",
+      "given": "Old client appends to original after activation",
+      "expected": "Block on divergence and preserve both histories.",
+      "mode": "desktop_copy",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D55",
+      "name": "target_missing",
+      "given": "Active record survives target loss",
+      "expected": "Block without fallback.",
+      "mode": "desktop_copy",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D56",
+      "name": "legacy_revocation",
+      "given": "Policy forbids continued v1 access",
+      "expected": "Refuse desktop mode.",
+      "mode": "desktop_copy",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D57",
+      "name": "shared_template",
+      "given": "Legacy client changes shared reflection template",
+      "expected": "Block dependent use. Never overwrite shared bytes.",
+      "mode": "desktop_copy",
       "observation": "NOT_RUN"
     }
   ],

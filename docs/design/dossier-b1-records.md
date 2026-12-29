@@ -1,9 +1,9 @@
-# B4 record and custody contract for ADR 0010
+# B5 record and custody contract for ADR 0010
 
 Proposed, design only. Scope is #124. The [examples](dossier-b1-examples.json)
 are projections for review, never installable records. Where this contract
 differs from the earlier drafts, including their optional local reference-only
-path, B4 proposes the following single interpretation.
+path, B5 proposes the following single interpretation.
 
 ## Source reconciliation
 
@@ -99,11 +99,11 @@ exact output file set and bytes, including generated material, before success.
 ## Storage transition and rollback
 
 - Existing stores stay v1 until an authorized explicit upgrade. Reading,
-  previewing or installing never migrates. Before upgrade require exclusive
+  previewing or installing never migrates. Before upgrade require coordinated
   access, quiescent writers, clean audit, verified restorable backup, expected
-  revision/digest and confirmation that old clients will lose current access
-  to **all Vitrine Portfolios in this workspace**. Other PDS namespaces stay unchanged.
-- Under the existing write lock persist an upgrade intent with old marker and
+  revision/digest and confirmation that old clients cannot follow the new current state for
+  **all Vitrine Portfolios in this workspace**. Other PDS namespaces stay unchanged.
+- Managed in-place mode only. Under the existing write lock persist an upgrade intent with old marker and
   pointer digests, target identities and transaction ID. Replace store.json
   with a v2 marker requiring runtime v2. Publish a v2 state revision referencing
   the unchanged v1 records and previous revision digest. Atomically advance
@@ -115,7 +115,7 @@ exact output file set and bytes, including generated material, before success.
   Never reinterpret unknown records as absent. Preserve v1 serializers for
   legacy bodies. Invalidate derived catalogs and rebuild only from validated
   state. Never fall back to an older current pointer.
-- Old clients must reject v2 marker, current pointer or state before mutation
+- For managed in-place upgrades old clients must reject v2 marker, current pointer or state before mutation
   or current export. Marker alone is insufficient because load_current_state
   reads the pointer directly. An explicit historical v1 read does not convey
   current access or re-export authority. Require real old-wheel refusal tests
@@ -200,9 +200,9 @@ If any gate fails, disclose no path or existence signal. Quarantine uncommitted
 output for explicit reconciliation. Preserve prior committed history.
 If custody cannot enforce that separation, disable dossier export.
 
-### B2-02 — Upgrade reconciliation (D38–D42)
+### B2-02 — Managed in-place upgrade reconciliation (D38–D42)
 
-Apply this table before normal reads, writes, catalog rebuild, export and
+Only for managed in-place upgrades apply this table before normal reads, writes, catalog rebuild, export and
 historical access by upgraded clients. Require exclusive external exclusion
 of legacy clients throughout transition and crash recovery. The writer lock
 alone cannot fence legacy readers. If exclusion is unavailable defer upgrade.
@@ -259,11 +259,68 @@ alone cannot change reviewed disclosure terms. An unchanged hash conveys no
 authority. An unrelated workspace write requires fresh state validation but
 does not by itself invalidate the reviewed content.
 
-## B4 clarifications for #124
+## B5 clarifications for #124
 
-### F2 — Desktop exclusion
+### F2 — Default desktop copy (D50–D57)
 
-Default to refusal. The only proposed desktop upgrade mode is offline
+Scope is one trusted user on local storage with durable same-volume atomic
+publication, enough free space and no sync or concurrent users. No service,
+volume dismount or elevation required. Refuse if these guarantees or continued
+authorized retention of v1 cannot be established. This protects against
+accidental divergence within supported clients. It cannot prevent an older
+binary or the same OS user from accessing the old files.
+
+1. Resolve the Core workspace once. Source is `vitrine`, target `vitrine-v2`,
+   private staging `vitrine-v2-stage-T`, control `vitrine-transition` beside
+   both. Reject redirected, aliased or conflicting paths. Close old apps.
+   Acquire the existing source writer lock and exclusive transition ownership
+   in that order. Record a durable no-replace `vitrine-transition/intent.json`
+   before staging. Bind T, workspace and source identities, expected marker,
+   pointer and history digests, complete owned inventory, backup verification,
+   target, actor and authorization. Never alter legacy records or pointers.
+2. Copy only verified canonical history and required owned custody, including
+   sealed snapshots and exports. Preserve keys, relative paths and exact bytes.
+   Exclude locks, transient files and derived caches. Reject unexplained
+   custody or unresolved work. Never clone the Core workspace, class trees
+   or producer stores. Check shared external references separately, including
+   class-scoped reflection templates. Block dependent use on drift and never
+   overwrite a legacy template. Require separate versioned output paths before
+   enabling shared writes.
+3. Build the single forward state boundary, v2 marker and v2 pointer entirely
+   in staging. Independently validate the chain, inventory and reopen there.
+   Under lock recheck grants, backup, source identity and full inventory.
+   Publish the complete directory atomically without replacement. Reopen it
+   and durably publish `vitrine-transition/active.json` last, binding intent
+   digest, source baseline, target identity and initial v2 state digest.
+   Flush files and parent directories or require equivalent durability.
+   Only then permit ordinary v2 operations and release locks. No caller sees
+   a mixed marker and pointer in the published target.
+4. Route every upgraded entry point through a common resolver before using
+   storage/paths.py:vitrine_root, including direct state, historical, catalog,
+   repair and export paths. With no transition evidence or sibling, follow
+   ordinary marker rules. With valid active record require the exact v2 root,
+   initial boundary and validated descendants. Never choose by timestamp,
+   merge histories or fall back. A missing active record with any transition
+   evidence requires recovery. Unsupported control data blocks access.
+5. Pending intent without target permits authorized restart or cancellation
+   after exact reconciliation of staging and unchanged source. Remove only
+   verified transaction-owned staging on cancellation and archive the intent
+   outside live control paths. A published target without activation permits
+   completion only after exact verification of intent, source and destination.
+   A lost success response after activation requires readback, never recopy.
+   Preserve conflicting states for review. Never automatically clear stale locks.
+6. Revalidate legacy baseline before each upgraded session, protected write
+   and disclosure. On new legacy history, changed shared dependencies or
+   missing baseline, halt affected use and preserve both histories for explicit
+   owner reconciliation. Continue checking current authority independently.
+   A legacy lock in use defers the check. No automatic reverse copy. This
+   detection cannot enforce revocation against a legacy client. Qualify
+   with a real old wheel proving it stays on v1 and cannot alter v2 through
+   supported paths. Include backup and restore of both roots and control data.
+
+### F2 — Optional managed in-place exclusion
+
+Default to refusal. The optional managed in-place mode is offline
 maintenance of a dedicated local store on a volume enforcing access controls.
 Before intent creation a trusted maintenance service must first persist a reboot-safe denial policy, then hold an exclusive
 volume lock through dismount of the ordinary mount, drain existing opens,
@@ -289,7 +346,11 @@ claim that the current Claw or Surface provides it.
 
 ### F3 — Fixed custody paths
 
-Relative to the workspace, use these exact guarded paths. T is a fresh
+Paths below use the managed workspace layout. In desktop copy mode replace
+the leading `vitrine/` with `vitrine-v2/` for all custody paths, including
+the original path above. The desktop transition intent and activation record
+specified in F2 replace the managed upgrade intent and completion receipt.
+Use these exact guarded paths. T is a fresh
 32-character lowercase hexadecimal transaction ID. K is the lowercase hex
 SHA-256 of the canonical request ID string. H is the custody token.
 

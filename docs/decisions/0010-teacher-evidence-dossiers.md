@@ -1,8 +1,8 @@
 # 0010 — Teacher Evidence Dossiers
 
-**Proposed for maintainer ratification · #124 · #119 Slice 1 · revision B4.**
+**Proposed for maintainer ratification · #124 · #119 Slice 1 · revision B5.**
 This is a design decision for review. No records, permissions, policy, migration or
-release are activated. Accepted ADRs 0001–0009 continue to govern. B4 resolves
+release are activated. Accepted ADRs 0001–0009 continue to govern. B5 resolves
 the alternatives in the [earlier proposal](../design/teacher-evidence-dossier-proposal.md)
 and [source draft](../design/teacher-evidence-dossier-source-contract.md).
 The proposed [record contract](../design/dossier-b1-records.md) and
@@ -151,6 +151,15 @@ manifest and logical inventory digests, plus the selected export ID and
 directory digest when an export is relied on. Recheck all links and current
 access. A later edition never retargets the Case. ADR 0009 retains all rule,
 finding, batch, submission, receipt and outcome authority.
+
+## Upgrade choice
+
+For a single teacher on a local desktop, copy verified Vitrine history to
+a new sibling store. Show the source, destination, backup and workspace-wide
+effect before confirmation. Old applications can still use the old copy.
+Stop using them after cutover. Changes there require explicit reconciliation.
+If policy requires revoking legacy access, refuse desktop copying. Privileged
+in-place migration is optional for managed sites only.
 
 ## Disposition
 
