@@ -1,8 +1,8 @@
 # 0010 — Teacher Evidence Dossiers
 
-**Proposed for maintainer ratification · #124 · #119 Slice 1 · revision B1.**
+**Proposed for maintainer ratification · #124 · #119 Slice 1 · revision B3.**
 This is a design decision for review. No records, permissions, policy, migration or
-release are activated. Accepted ADRs 0001–0009 continue to govern. B1 resolves
+release are activated. Accepted ADRs 0001–0009 continue to govern. B3 resolves
 the alternatives in the [earlier proposal](../design/teacher-evidence-dossier-proposal.md)
 and [source draft](../design/teacher-evidence-dossier-source-contract.md).
 The proposed [record contract](../design/dossier-b1-records.md) and

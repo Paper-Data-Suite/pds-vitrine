@@ -1,9 +1,9 @@
-# B1 record and custody contract for ADR 0010
+# B3 record and custody contract for ADR 0010
 
 Proposed, design only. Scope is #124. The [examples](dossier-b1-examples.json)
 are projections for review, never installable records. Where this contract
 differs from the earlier drafts, including their optional local reference-only
-path, B1 proposes the following single interpretation.
+path, B3 proposes the following single interpretation.
 
 ## Source reconciliation
 
@@ -176,3 +176,85 @@ limit and rejection one unit over, mixed-version reopen, concurrent writers,
 failed pointer readback, changed scope, conflicting retries, audience
 non-disclosure and producer-independent verification. The design examples
 exercise reasoning about those requirements. They provide no runtime proof.
+
+## B3 requirements for independent review
+
+These requirements refine the preceding steps. Filenames retain the original
+B1 links. The contract revision inside each document controls.
+
+### B2-01 — Export and reuse (D34–D37)
+
+In snapshot_distribution.create_snapshot_directory_export, authorize before
+lookup or reading material. Derive the allowed file set from the exact sealed
+edition and reviewed projection. Independently compare each staged file's
+length and digest to the sealed entry, including generated entries. Reject
+extras and missing entries. Equality between two copies alone is insufficient.
+
+Stage and publish only inside restricted custody. Immediately before atomic
+no-replace publication recheck current authority, withdrawal, review binding
+and expected state. Verify final bytes and persist the artifact before any
+disclosure. Until then even a durable directory is inaccessible to recipients.
+Revalidate the exact artifact and current representation grant immediately
+before every path return, including cache hits, recovery and re-export.
+If any gate fails, disclose no path or existence signal. Quarantine uncommitted
+output for explicit reconciliation. Preserve prior committed history.
+If custody cannot enforce that separation, disable dossier export.
+
+### B2-02 — Upgrade reconciliation (D38–D42)
+
+Apply this table before normal reads, writes, catalog rebuild, export and
+historical access by upgraded clients. Require exclusive external exclusion
+of legacy clients throughout transition and crash recovery. The writer lock
+alone cannot fence legacy readers. If exclusion is unavailable defer upgrade.
+
+| Marker / pointer | State and permitted action |
+|---|---|
+| 1 / 1 | Normal only with valid legacy history and no pending intent. With exact pending intent and unchanged preconditions resume or explicitly cancel before marker replacement |
+| 2 / 1 | Recovery only. Check exact intent and old pointer. Create the intended successor if absent or verify its exact bytes if present. Advance pointer once under lock |
+| 1 / 2 | Impossible ordering. Isolate for integrity investigation |
+| 2 / 2 | Validate complete chain and transition receipt. With pending intent verify exact target and readback before completing receipt. Never append a second boundary |
+
+Missing, unknown or inconsistent components in an existing store, unexplained
+successors and conflicting intents stop recovery. Preserve evidence. Recheck
+upgrade authority and backup before resuming. Release exclusion only after
+verified completion or verified pre-marker cancellation. Old clients must
+also be excluded from direct historical access where they cannot enforce policy.
+
+### B2-03 — Single writer (D43–D45)
+
+Refactor commit_record_batch to own lock acquisition, protected preparation,
+publication, pointer advance and readback in one transaction. All helpers
+require the same live transaction handle. No caller acquires a second lock.
+Bounded private staging may precede acquisition. Under lock validate expected
+revision, retry identity, source stability and grants before durable intent
+and object publication. Recheck grants before pointer publication. Never
+expose a registration through an object listing. On failure after object
+publication preserve intent and quarantine until reconciliation under the
+same writer protocol. A stale lock requires explicit inspected recovery.
+A failed lock cleanup after pointer success requires readback, never replay.
+
+### B2-04 — Preparation review binding (D46–D49)
+
+Add required review_input and review_input_sha256 to preparation_review.
+Hash canonical UTF-8 JSON of review_input alone using the existing canonical
+serializer. Require exactly these keys, with explicit null for absent values
+only where allowed by the underlying record.
+
+- domain = "vitrine.dossier.review.v1", scope, identity (confirmed decision
+  ref and exact year, class and student links), purpose, profile_digest
+- sections (ordered section IDs and ordered ItemRefs with resolved revision
+  refs and content digests, including reference-only publication digests)
+- contexts (exact refs and digests in item order), observations (Profile slot
+  order then item order, including acknowledgment actor, time and reason)
+- audience (recipient scope, representation, policy revision, ordered
+  disclosure decisions and allowed fields), decision (prepare or revise)
+
+Use the same observations and decision as the review body. Exclude review ID,
+digest, downstream Composition and later export grants to avoid cycles.
+Reconstruct independently at confirmation, freeze, build and seal. Refuse
+any mismatch and require a new review. Bind the digest into plan and manifest.
+For re-export verify the sealed inputs and current authorization independently.
+Later draft edits never retarget historical packets. A renewed execution grant
+alone cannot change reviewed disclosure terms. An unchanged hash conveys no
+authority. An unrelated workspace write requires fresh state validation but
+does not by itself invalidate the reviewed content.

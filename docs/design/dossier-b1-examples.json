@@ -1,6 +1,6 @@
 {
   "status": "DESIGN_ONLY_NOT_RUN",
-  "contract": "dossier_b1",
+  "contract": "dossier_b3",
   "scope": {
     "portfolio_id": "p01",
     "portfolio_subject_id": "sub01",
@@ -566,6 +566,118 @@
       "name": "duplicate_retry",
       "given": "Same registration intent replayed with different digest",
       "expected": "Conflict. Do not overwrite or silently register a successor.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D34",
+      "name": "expired_cache",
+      "given": "Existing verified directory but permission expired",
+      "expected": "No path or existence signal.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D35",
+      "name": "revoked_stage",
+      "given": "Withdrawal during staging",
+      "expected": "Stop before publication.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D36",
+      "name": "copy_drift",
+      "given": "Source and staged copies agree but differ from seal",
+      "expected": "Reject both copies.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D37",
+      "name": "export_crash",
+      "given": "Directory durable before record commit",
+      "expected": "Restrict access and reconcile before disclosure.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D38",
+      "name": "pending_v1",
+      "given": "Both versions 1 with active intent",
+      "expected": "Block use until explicit cancellation or resume.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D39",
+      "name": "boundary_written",
+      "given": "Marker 2 pointer 1 and exact successor exists",
+      "expected": "Verify and advance once.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D40",
+      "name": "reverse_boundary",
+      "given": "Marker 1 pointer 2",
+      "expected": "Isolate store.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D41",
+      "name": "receipt_pending",
+      "given": "Both versions 2 and pending matching intent",
+      "expected": "Read back chain and finish receipt once.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D42",
+      "name": "legacy_active",
+      "given": "Cannot exclude prior reader",
+      "expected": "Defer upgrade before mutation.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D43",
+      "name": "writer_race",
+      "given": "Another writer advanced state during staging",
+      "expected": "Reject before object publication.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D44",
+      "name": "late_denial",
+      "given": "Registration authority withdrawn after object publication",
+      "expected": "Quarantine object and retain intent without pointer advance.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D45",
+      "name": "lock_cleanup",
+      "given": "Committed pointer but lock removal failed",
+      "expected": "Inspect lock and read back receipt without replay.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D46",
+      "name": "reorder",
+      "given": "Two approved items exchanged",
+      "expected": "Require new review.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D47",
+      "name": "gap_change",
+      "given": "Only acknowledgment reason changes",
+      "expected": "Require new review.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D48",
+      "name": "recipient_change",
+      "given": "Recipient differs while bytes agree",
+      "expected": "Block old plan and require new review.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D49",
+      "name": "unrelated_write",
+      "given": "Unrelated Portfolio advances state",
+      "expected": "Reload state and retain identical review only after revalidation.",
       "observation": "NOT_RUN"
     }
   ],
