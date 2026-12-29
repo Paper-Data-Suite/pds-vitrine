@@ -1407,6 +1407,7 @@ def run_portfolio_menu(
                 run_class_portfolios(
                     root, input_fn=input_fn, output=output, clear_fn=clear_fn,
                     actor=session_actor,
+                    reflection_gate=dependencies.curation_authority_gate,
                     open_portfolio=lambda pid: _portfolio_context(
                         root=root, portfolio_id=pid, input_fn=input_fn, output=output,
                         clear_fn=clear_fn, dependencies=dependencies, actor=session_actor,

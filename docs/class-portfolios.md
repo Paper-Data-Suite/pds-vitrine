@@ -19,3 +19,15 @@ before starting another one.
 
 Only the purpose, setup and title carry over. Work, comments and identity
 decisions stay with each student. This screen does not share anything.
+
+## Prepare one reflection question for several students
+
+1. Check the class and any filters. Press **P** to prepare paper reflections for the visible list.
+2. Enter numbers such as **1,3** or type **ALL** for everyone numbered on this screen. Students set aside for individual review are excluded.
+3. Ask a question about the whole portfolio, such as *Which piece shows your biggest improvement, and what did you change?* Leave out names and personal details.
+4. Review the names, portfolios and question. Type **ISSUE REFLECTION** to save a separate one-page PDF for each approved student. Press Enter instead to cancel.
+5. Press **L** to see where the PDFs are saved. Nothing prints or goes to students automatically.
+
+To use the same question in another section, change classes with **C**, press **P**, choose that class’s students and enter **/reuse**. The last question that produced a PDF stays available during this visit.
+
+If preparation stops, check **Student Reflection** before trying again. Completed sheets stay saved. You can reprint an existing sheet there without issuing another one.

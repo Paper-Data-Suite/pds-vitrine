@@ -11,6 +11,8 @@ from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 from pds_core.rosters import StudentRecord
 
 from vitrine import teacher_handoff
+from vitrine.class_reflections import run_reflections
+from vitrine.curation_services import CurationAuthorityGate
 from vitrine.menu_interactions import confirm_exact_phrase
 from vitrine.menu_types import ClearFunction, InputFunction
 from vitrine.models import ActorAttribution, ClassQualifiedStudentRef
@@ -1151,11 +1153,13 @@ def run_class_portfolios(
     clear_fn: ClearFunction,
     actor: ActorAttribution | None,
     open_portfolio: Callable[[str], None],
+    reflection_gate: CurationAuthorityGate | None = None,
 ) -> None:
     """Keep only shared setup choices and per-session progress across students."""
     selected = _choose_class(root, input_fn=input_fn, output=output, clear_fn=clear_fn)
     shared: tuple[PortfolioSetupProfileChoice, str] | None = None
     done: dict[tuple[str, str, str], str] = {}
+    last_prompt = ""
     created_count = 0
     remaining_only = False
     query = ""
@@ -1219,6 +1223,11 @@ def run_class_portfolios(
             "",
             "Choose a student to open or create a portfolio.",
             "S. Set up several portfolios   F. Find student   C. Change class",
+            *(
+                ("P. Prepare paper reflections for this list",)
+                if reflection_gate is not None
+                else ()
+            ),
             "B. Back   M. Main Menu   Q. Quit",
         )
         teacher_handoff.notes_hint(output)
@@ -1239,6 +1248,30 @@ def run_class_portfolios(
             continue
         if raw.casefold() == "r":
             remaining_only = not remaining_only
+            continue
+        if raw.casefold() == "p" and reflection_gate is not None:
+            if actor is None:
+                actor = _ensure_actor(
+                    None, input_fn=input_fn, output=output, clear_fn=clear_fn
+                )
+            if actor is not None:
+                try:
+                    last_prompt = run_reflections(
+                        root,
+                        class_id,
+                        year,
+                        tuple(rows),
+                        actor=actor,
+                        gate=reflection_gate,
+                        input_fn=input_fn,
+                        output=output,
+                        clear_fn=clear_fn,
+                        previous=last_prompt,
+                    )
+                except (OSError, VitrineStorageError, ValueError, RuntimeError):
+                    notice = (
+                        "Check Student Reflection for saved work before trying again."
+                    )
             continue
         if raw.casefold() == "x":
             shared = None
