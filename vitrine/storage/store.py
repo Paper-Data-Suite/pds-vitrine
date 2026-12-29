@@ -78,6 +78,7 @@ from .paths import (
     vitrine_root,
     write_lock_path,
 )
+from .registration import Registration
 from .serialization import (
     current_state_from_dict,
     lock_json_bytes,
@@ -1069,6 +1070,18 @@ def commit_record_batch(
     *,
     expected_state_revision: int | None,
 ) -> VitrineStorageCommitResult:
+    return _commit_record_batch(
+        root, records, expected_state_revision=expected_state_revision, registration=None
+    )
+
+
+def _commit_record_batch(
+    root: str | Path,
+    records: Iterable[VitrineRecord],
+    *,
+    registration: Registration | None,
+    expected_state_revision: int | None,
+) -> VitrineStorageCommitResult:
     candidates = tuple(records)
     if not candidates:
         raise VitrineStorageValidationError("records must contain at least one record.")
@@ -1191,6 +1204,17 @@ def commit_record_batch(
 
         candidate_graph = _validate_candidate_records(all_records.values())
 
+        if registration is not None:
+            if not new_records or len(new_records) != len(candidate_map):
+                raise VitrineStorageConflictError("Reconcile prior registration before retry.")
+            registration.prepare(
+                workspace, current_revision, current_digest,
+                [record_to_dict(record) for _, record in new_records],
+            )
+            durable.append(str(registration.intent.paths(desktop=registration.desktop)["intent"]))
+            registration.publish(workspace)
+            durable.append(str(registration.intent.paths(desktop=registration.desktop)["original"]))
+
         if not new_records and current_revision:
             if current_pointer is None or current_digest is None:
                 raise VitrineStorageIntegrityError(
@@ -1292,6 +1316,11 @@ def commit_record_batch(
 
         pointer = VitrineCurrentState(next_revision, _sha(state_data))
         current_path = current_state_path(workspace)
+        if registration is not None:
+            registration.verify()
+            if _load_current_pointer(workspace) != current_pointer:
+                raise VitrineStorageConflictError("Registration pointer changed.")
+            registration.custody.authorize(workspace, registration.intent, "commit")
         _publish(workspace, current_path, serialize_storage(pointer))
         pointer_published = True
         published_revision = next_revision
@@ -1307,6 +1336,8 @@ def commit_record_batch(
             raise VitrineStorageIntegrityError(
                 "published state differs from validated candidate state."
             )
+        if registration is not None:
+            registration.finish(next_revision, pointer.state_sha256)
         result = VitrineStorageCommitResult(
             next_revision,
             pointer.state_sha256,

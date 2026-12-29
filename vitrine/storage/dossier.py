@@ -40,8 +40,8 @@ class RegistrationIntent:
     sha256: str
 
     def __post_init__(self) -> None:
-        for value in (self.revision, self.expected_state_revision, self.byte_length):
-            _positive(value)
+        for number in (self.revision, self.expected_state_revision, self.byte_length):
+            _positive(number)
         if self.byte_length > 32 * 1024 * 1024 or self.media_type not in (
             "application/pdf",
             "image/png",
