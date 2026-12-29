@@ -1,9 +1,9 @@
-# B3 record and custody contract for ADR 0010
+# B4 record and custody contract for ADR 0010
 
 Proposed, design only. Scope is #124. The [examples](dossier-b1-examples.json)
 are projections for review, never installable records. Where this contract
 differs from the earlier drafts, including their optional local reference-only
-path, B3 proposes the following single interpretation.
+path, B4 proposes the following single interpretation.
 
 ## Source reconciliation
 
@@ -258,3 +258,72 @@ Later draft edits never retarget historical packets. A renewed execution grant
 alone cannot change reviewed disclosure terms. An unchanged hash conveys no
 authority. An unrelated workspace write requires fresh state validation but
 does not by itself invalidate the reviewed content.
+
+## B4 clarifications for #124
+
+### F2 — Desktop exclusion
+
+Default to refusal. The only proposed desktop upgrade mode is offline
+maintenance of a dedicated local store on a volume enforcing access controls.
+Before intent creation a trusted maintenance service must first persist a reboot-safe denial policy, then hold an exclusive
+volume lock through dismount of the ordinary mount, drain existing opens,
+and expose a private maintenance mount solely to its separate service identity.
+Require persistent denial of ordinary access across crash and reboot before
+releasing the volume lock for private remount. Verify no alternate user mount,
+share, sync replica or ordinary account can reach the store. A privileged
+probe under each former client identity must fail to open marker, pointer,
+records and historical paths. Include the previous wheel's direct state and
+record loaders in synthetic qualification. A process list, user checkbox or
+write.lock cannot prove exclusion.
+
+Record an authenticated service attestation in the upgrade intent binding
+transaction, volume and store identities, old state digest, service principal,
+access policy digest, mount identity, boot session, probe outcomes and UTC time.
+Verify issuer and live controls before each transition. After interruption
+retain denial and require fresh attestation against the same transaction
+before recovery. After completion expose v2 through an approved service
+identity only, never restore direct legacy access. Shared user credentials,
+ordinary system-drive folders or absence of this
+service mean upgrade unavailable. This is a deployment prerequisite, not a
+claim that the current Claw or Surface provides it.
+
+### F3 — Fixed custody paths
+
+Relative to the workspace, use these exact guarded paths. T is a fresh
+32-character lowercase hexadecimal transaction ID. K is the lowercase hex
+SHA-256 of the canonical request ID string. H is the custody token.
+
+| Purpose | Path |
+|---|---|
+| Upgrade intent | `vitrine/dossier/upgrades/T/intent.json` |
+| Registration intent | `vitrine/dossier/registrations/T/intent.json` |
+| Operation receipt, including upgrade completion | `vitrine/dossier/receipts/K.json` |
+| Owned original | `vitrine/dossier/objects/H/original` |
+| Private copy | `vitrine/dossier/staging/T/original` |
+| Quarantine disposition | `vitrine/dossier/quarantine/T/hold.json` |
+
+Quarantine restricts bytes in place. Bind hold to intent, object identity,
+digest and failure stage. A missing hold never makes an orphan accessible.
+Keep snapshot packages under existing snapshot paths. Exclude the entire
+dossier subtree from list_record_keys and _validate_canonical_write_history.
+Do not relax validation under state/records or state/records-bounded-v1.
+Canonical dossier records still use the record store. Audit custody separately
+under the writer lock against reachable records and intents. Reject unknown
+entries, redirects and collisions. Receipts are derived witnesses only.
+Recover a missing receipt from verified committed intent and exact history
+before retry, never from file existence alone.
+
+### F4 — Exact review projection
+
+The independent two-item review_vector in the examples defines all required
+keys recursively. Reject extras. Use storage.serialization.canonical_json_bytes
+(sorted keys, indent 2, UTF-8, final LF) for both token and review hashes.
+Hash only review_input. Its digest fields are lowercase hex projections of
+SHA-256 values. Synthetic repeated digits represent assumed upstream digests.
+In this projection revisioned links use {id, revision} within their named
+kind. Item kind selects the exact producer or local join. The first observations cover required slots, then one per item. Optional slots are omitted. The task is absent in this separate vector. Only reference_only
+uses a null content_digest. Every producer carries publication_digest, including
+when copied. Local items have null publication_digest and required content_digest.
+Absent slot item_id and absent acknowledgment are null. A present acknowledgment
+has the illustrated fields. All other keys are non-null. Empty sections remain
+in Profile order. The vector is private review material and cannot be exported.

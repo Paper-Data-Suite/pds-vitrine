@@ -1,8 +1,8 @@
 # 0010 — Teacher Evidence Dossiers
 
-**Proposed for maintainer ratification · #124 · #119 Slice 1 · revision B3.**
+**Proposed for maintainer ratification · #124 · #119 Slice 1 · revision B4.**
 This is a design decision for review. No records, permissions, policy, migration or
-release are activated. Accepted ADRs 0001–0009 continue to govern. B3 resolves
+release are activated. Accepted ADRs 0001–0009 continue to govern. B4 resolves
 the alternatives in the [earlier proposal](../design/teacher-evidence-dossier-proposal.md)
 and [source draft](../design/teacher-evidence-dossier-source-contract.md).
 The proposed [record contract](../design/dossier-b1-records.md) and
@@ -115,8 +115,17 @@ artifacts. A discovered or downloaded PDS copy is not an independent source.
 ## Producer boundary
 
 Use the [Phase A](https://github.com/Paper-Data-Suite/pds-vitrine/commit/db7d567e089aeb309ca66526370fb265e619976b)
-public Reader Contract v1 path. Current qualification uses Core 0.6.9,
+public Reader Contract v1 path. Exact wheel qualification targets Core 0.6.9,
 ScoreForm 0.14.0, Quillan 0.11.1 and Concord 0.3.4. No new runtime dependency.
+These targets come from `scripts/qualify_current_producers.py:RELEASES` and
+`scripts/verify_core_wheel.py`. The audit records in
+`vitrine/released_producer_contracts.py` still describe Core 0.6.5 and
+ScoreForm 0.13.0, Quillan 0.10.6 and Concord 0.3.2 respectively. Reader
+services and compatibility diagnostics consume registry data. Preserve those
+receipts and distinguish semantic support keys from exact wheel provenance.
+Before release verify live routing and diagnostic labels against each target,
+adding separate versioned audit records wherever exact versions are required.
+The older entries alone cannot certify the target wheels.
 
 - ScoreForm keeps exact attempts separate. Summary is reference-only.
 - Quillan original work and feedback have independent artifact decisions.

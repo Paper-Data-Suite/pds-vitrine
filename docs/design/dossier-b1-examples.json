@@ -1,6 +1,6 @@
 {
   "status": "DESIGN_ONLY_NOT_RUN",
-  "contract": "dossier_b3",
+  "contract": "dossier_b4",
   "scope": {
     "portfolio_id": "p01",
     "portfolio_subject_id": "sub01",
@@ -75,7 +75,7 @@
       "subject": "sub01",
       "sha256": "2fad8575cd76183bff021db2f1c15f5f1b18169cd70edf4eaf59d53ab4ab83a4",
       "length": 1503,
-      "custody_token": "74a6dfe1184cc46e8bf9fcd47e78e9d8ce1ceb8a6b40841df549ffee01673025"
+      "custody_token": "bf3afdd8de3646537a2ce481b2f4c28a8e625e2d7e15e846b2b18bcac2a131a6"
     }
   ],
   "editions": [
@@ -707,5 +707,208 @@
       "authority records"
     ]
   },
-  "correction": "Same source bytes. The teacher corrects the task description only. D12 separately specifies the case with replacement source bytes."
+  "correction": "Same source bytes. The teacher corrects the task description only. D12 separately specifies the case with replacement source bytes.",
+  "review_vector": {
+    "review_input": {
+      "domain": "vitrine.dossier.review.v1",
+      "scope": {
+        "portfolio_id": "p01",
+        "portfolio_subject_id": "sub01",
+        "profile_binding_id": "b01",
+        "profile_revision": {
+          "portfolio_profile_id": "institutional_local",
+          "profile_revision": 1
+        }
+      },
+      "identity": {
+        "decision": {
+          "id": "confirmed01",
+          "revision": 1
+        },
+        "year": {
+          "id": "year01",
+          "revision": 1
+        },
+        "class_link": {
+          "id": "class01",
+          "revision": 1
+        },
+        "student": {
+          "id": "student01",
+          "revision": 1
+        }
+      },
+      "purpose": "institutional_evidence",
+      "profile_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+      "sections": [
+        {
+          "section_id": "cover",
+          "items": []
+        },
+        {
+          "section_id": "task",
+          "items": []
+        },
+        {
+          "section_id": "responses",
+          "items": [
+            {
+              "item_id": "i4",
+              "kind": "local",
+              "join": {
+                "association": {
+                  "id": "association01",
+                  "revision": 1
+                },
+                "registration": {
+                  "id": "local01",
+                  "revision": 1
+                }
+              },
+              "materialization": "copied_local_original",
+              "publication_digest": null,
+              "content_digest": "2fad8575cd76183bff021db2f1c15f5f1b18169cd70edf4eaf59d53ab4ab83a4"
+            }
+          ]
+        },
+        {
+          "section_id": "evaluation",
+          "items": [
+            {
+              "item_id": "i1",
+              "kind": "producer",
+              "join": {
+                "selection_id": "sel1",
+                "placement_id": "place1",
+                "candidate_id": "candidate1",
+                "candidate_evaluation_id": "eval1",
+                "publication": {
+                  "id": "pub1",
+                  "revision": 1
+                },
+                "source": {
+                  "id": "attempt_02",
+                  "revision": 1
+                }
+              },
+              "materialization": "reference_only",
+              "publication_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+              "content_digest": null
+            }
+          ]
+        },
+        {
+          "section_id": "notes_for_reviewer",
+          "items": []
+        }
+      ],
+      "contexts": [
+        {
+          "item_id": "i4",
+          "context": {
+            "id": "vector_i4",
+            "revision": 1
+          },
+          "digest": "3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        {
+          "item_id": "i1",
+          "context": {
+            "id": "vector_i1",
+            "revision": 1
+          },
+          "digest": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      ],
+      "observations": [
+        {
+          "slot": "assessment_prompt",
+          "item_id": null,
+          "state": "missing",
+          "reason_code": "not_provided",
+          "acknowledgment": {
+            "actor": {
+              "actor_kind": "authorized_adult",
+              "actor_id": "teacher01",
+              "owning_system": "vitrine"
+            },
+            "time": "2031-02-01T08:05:00Z",
+            "reason": "Original unavailable for this review"
+          }
+        },
+        {
+          "slot": "student_response",
+          "item_id": "i4",
+          "state": "present",
+          "reason_code": "inspected",
+          "acknowledgment": null
+        },
+        {
+          "slot": "rubric",
+          "item_id": null,
+          "state": "missing",
+          "reason_code": "not_provided",
+          "acknowledgment": {
+            "actor": {
+              "actor_kind": "authorized_adult",
+              "actor_id": "teacher01",
+              "owning_system": "vitrine"
+            },
+            "time": "2031-02-01T08:05:00Z",
+            "reason": "Original unavailable for this review"
+          }
+        },
+        {
+          "slot": "scoring_context",
+          "item_id": "i1",
+          "state": "present",
+          "reason_code": "inspected",
+          "acknowledgment": null
+        },
+        {
+          "slot": "student_response",
+          "item_id": "i4",
+          "state": "present",
+          "reason_code": "inspected",
+          "acknowledgment": null
+        },
+        {
+          "slot": "scoring_context",
+          "item_id": "i1",
+          "state": "present",
+          "reason_code": "inspected",
+          "acknowledgment": null
+        }
+      ],
+      "audience": {
+        "recipient_scope": "reviewer01",
+        "representation": "directory_package",
+        "policy_revision": 1,
+        "disclosures": [
+          {
+            "item_id": "i4",
+            "decision": {
+              "id": "allow_i4",
+              "revision": 1
+            },
+            "allowed_fields": [
+              "original"
+            ]
+          },
+          {
+            "item_id": "i1",
+            "decision": {
+              "id": "allow_i1",
+              "revision": 1
+            },
+            "allowed_fields": [
+              "summary"
+            ]
+          }
+        ]
+      },
+      "decision": "prepare"
+    },
+    "review_input_sha256": "2d623a459c32fae3279e98fd6009093b686cbe91b7a5027f47eac4c2e00eea32"
+  }
 }
