@@ -1,0 +1,127 @@
+{
+  "contract": "vitrine_dossier_design_vectors_draft_v1",
+  "owner_issue": 124,
+  "status": "DESIGN_ONLY_NOT_RUN",
+  "synthetic_only": true,
+  "cases": [
+    {
+      "id": "D01",
+      "name": "mixed_authorized",
+      "given": "Authorized producer reader candidates and registered local PDF/image with exact scope and selection",
+      "expected": "eligible to prepare; no automatic best attempt, score conversion or regulatory finding",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D02",
+      "name": "reference_only",
+      "given": "Producer has authorized summary/reference but no original bytes",
+      "expected": "retain reference only; original response slot remains missing",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D03",
+      "name": "wrong_subject",
+      "given": "Local claimed student conflicts with exact active Portfolio Subject",
+      "expected": "deny registration/association; no bytes visible in canonical dossier",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D04",
+      "name": "group_ambiguous",
+      "given": "Producer group artifact has membership but no individual relationship assertion",
+      "expected": "no individual authorship or score inference; unresolved attribution",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D05",
+      "name": "denied_or_withdrawn",
+      "given": "Producer access refused or source withdrawn after selection",
+      "expected": "no new byte access/re-export; preserve historical lineage without disclosure",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D06",
+      "name": "changed_bytes",
+      "given": "Registered local digest differs at preview or build",
+      "expected": "block new edition; exact earlier edition unchanged; corrected source needs new revision",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D07",
+      "name": "duplicate_bytes",
+      "given": "Two authorized files share bytes but have different attribution/subject assertions",
+      "expected": "distinct evidence identities; do not merge on digest",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D08",
+      "name": "missing_rubric",
+      "given": "Authorized response exists but scorer/rubric context unknown",
+      "expected": "advisory missing context; no fabricated rating or validity",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D09",
+      "name": "partial_registration",
+      "given": "Owned staged bytes published but canonical CAS fails",
+      "expected": "new association not visible; precise recovery receipt; prior revision intact",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D10",
+      "name": "source_path_escape",
+      "given": "Symlink/reparse/hardlink or nonregular/oversized source",
+      "expected": "refuse before copying or canonical registration",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D11",
+      "name": "suppressed_audience",
+      "given": "Teacher sees evidence but reviewer scope denies it",
+      "expected": "no reviewer payload, filename, count, identifier or existence leak",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D12",
+      "name": "sealed_then_corrected",
+      "given": "Edition 1 sealed, later corrected context and source revision",
+      "expected": "new Edition 2 links predecessor; Edition 1 bytes/hash unchanged",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D13",
+      "name": "local_export_only",
+      "given": "Verified local output package exists",
+      "expected": "state exported locally; no transmitted/received/approved/submitted claim",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D14",
+      "name": "independent_handoff",
+      "given": "External attributable evidence of receipt for exact edition is reviewed",
+      "expected": "record receipt fact only; no approval or eligibility inference",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D15",
+      "name": "new_reader_on_old_state",
+      "given": "V0.5 reader opens exact supported V0.4 state",
+      "expected": "same producer-backed records and immutable exports; no migration writes simply on read",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D16",
+      "name": "old_reader_on_new_state",
+      "given": "V0.4 reader sees unsupported local-source revision/graph",
+      "expected": "fail closed; no silent incomplete export, mutation or deletion",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D17",
+      "name": "core_notes_isolation",
+      "given": "User enters a private Note from dossier workflow",
+      "expected": "notes saved in Core; no dossier evidence or actor/student context passed; Home reload",
+      "observation": "NOT_RUN"
+    }
+  ]
+}

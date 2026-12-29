@@ -1,0 +1,599 @@
+{
+  "status": "DESIGN_ONLY_NOT_RUN",
+  "contract": "dossier_b1",
+  "scope": {
+    "portfolio_id": "p01",
+    "portfolio_subject_id": "sub01",
+    "profile_binding_id": "b01",
+    "profile_revision": {
+      "portfolio_profile_id": "institutional_local",
+      "profile_revision": 1
+    }
+  },
+  "actor": {
+    "actor_kind": "authorized_adult",
+    "actor_id": "teacher01",
+    "owning_system": "vitrine"
+  },
+  "fixture": "teacher-evidence-dossier-graph-example.json#/fixture_payload",
+  "fixture_limit": "Typeset PDF stands in for a handwritten scan. No handwriting or authorship was verified.",
+  "items": [
+    {
+      "item_id": "i1",
+      "module": "scoreform",
+      "version": "0.14.0",
+      "source": "attempt_02",
+      "publication_id": "pub1",
+      "selection_id": "sel1",
+      "placement_id": "place1",
+      "candidate_id": "candidate1",
+      "candidate_evaluation_id": "eval1",
+      "subject": "sub01",
+      "role": "scoring_context",
+      "materialization": "reference_only"
+    },
+    {
+      "item_id": "i2",
+      "module": "quillan",
+      "version": "0.11.1",
+      "source": "feedback_07",
+      "publication_id": "pub2",
+      "selection_id": "sel2",
+      "placement_id": "place2",
+      "candidate_id": "candidate2",
+      "candidate_evaluation_id": "eval2",
+      "subject": "sub01",
+      "role": "producer_feedback",
+      "materialization": "copied_source"
+    },
+    {
+      "item_id": "i3",
+      "module": "concord",
+      "version": "0.3.4",
+      "source": "group_artifact_08",
+      "publication_id": "pub3",
+      "selection_id": "sel3",
+      "placement_id": "place3",
+      "candidate_id": "candidate3",
+      "candidate_evaluation_id": "eval3",
+      "subject": "sub01",
+      "role": "other_authorized_support",
+      "materialization": "copied_source",
+      "confirmed_subjects": [
+        "sub01"
+      ],
+      "visible_contributions_permitted": true,
+      "individual_authorship_inferred": false
+    },
+    {
+      "item_id": "i4",
+      "association": "association01@1",
+      "registration": "local01@1",
+      "role": "student_response",
+      "source": "fictional handwritten response scan (scenario only)",
+      "materialization": "copied_local_original",
+      "subject": "sub01",
+      "sha256": "2fad8575cd76183bff021db2f1c15f5f1b18169cd70edf4eaf59d53ab4ab83a4",
+      "length": 1503,
+      "custody_token": "74a6dfe1184cc46e8bf9fcd47e78e9d8ce1ceb8a6b40841df549ffee01673025"
+    }
+  ],
+  "editions": [
+    {
+      "context": [
+        {
+          "item_id": "i4",
+          "ref": "ctx_i4@1",
+          "origin": "teacher_statement",
+          "value": "Describe how an image shapes mood.",
+          "field": "task"
+        },
+        {
+          "item_id": "i1",
+          "ref": "ctx_i1@1",
+          "origin": "producer",
+          "value": "attempt_02"
+        },
+        {
+          "item_id": "i2",
+          "ref": "ctx_i2@1",
+          "origin": "producer",
+          "value": "feedback_07"
+        },
+        {
+          "item_id": "i3",
+          "ref": "ctx_i3@1",
+          "origin": "producer",
+          "value": "group_artifact_08"
+        }
+      ],
+      "review": {
+        "ref": "review01@1",
+        "by": "teacher01",
+        "items": [
+          "i4",
+          "i1",
+          "i2",
+          "i3"
+        ],
+        "contexts": [
+          "ctx_i4@1",
+          "ctx_i1@1",
+          "ctx_i2@1",
+          "ctx_i3@1"
+        ],
+        "rubric": "missing",
+        "reason": "not_provided",
+        "acknowledged_by": "teacher01",
+        "decision": "prepare"
+      },
+      "composition": {
+        "portfolio_id": "p01",
+        "composition_revision": 1,
+        "sections": {
+          "responses": [
+            "i4"
+          ],
+          "evaluation": [
+            "i1",
+            "i2"
+          ],
+          "notes_for_reviewer": [
+            "i3"
+          ]
+        },
+        "review_ref": "review01@1",
+        "context_refs": [
+          "ctx_i4@1",
+          "ctx_i1@1",
+          "ctx_i2@1",
+          "ctx_i3@1"
+        ]
+      },
+      "export_decision": {
+        "decision_id": "decision1",
+        "principal": "teacher01",
+        "policy_revision": 1,
+        "audience_context_id": "reviewer01",
+        "action": "export",
+        "scope": {
+          "portfolio_id": "p01",
+          "portfolio_subject_id": "sub01",
+          "profile_binding_id": "b01",
+          "profile_revision": {
+            "portfolio_profile_id": "institutional_local",
+            "profile_revision": 1
+          }
+        },
+        "resource": "series01@1",
+        "items": [
+          "i4",
+          "i1",
+          "i2",
+          "i3"
+        ],
+        "issued_at": "2031-02-01T08:00:00Z",
+        "expires_at": "2031-02-01T09:00:00Z",
+        "effect": "allow",
+        "purpose": "institutional_evidence"
+      },
+      "edition": {
+        "snapshot_series_id": "series01",
+        "edition_number": 1,
+        "predecessor_edition": null,
+        "seal_id": "seal1",
+        "snapshot_export_artifact_id": "export1",
+        "manifest_digest": "M1",
+        "logical_inventory_digest": "L1",
+        "directory_inventory_digest": "X1"
+      },
+      "teacher_view": "Rubric missing. Acknowledged.",
+      "reviewer_inventory": [
+        "Response 1.pdf",
+        "Assessment summary (reference)",
+        "Feedback.pdf",
+        "Collaborative work.pdf"
+      ],
+      "events": [],
+      "reviewer_task": "Describe how an image shapes mood."
+    },
+    {
+      "context": [
+        {
+          "item_id": "i4",
+          "ref": "ctx_i4@2",
+          "origin": "teacher_statement",
+          "value": "Explain how the doorway image shapes mood.",
+          "field": "task"
+        },
+        {
+          "item_id": "i1",
+          "ref": "ctx_i1@1",
+          "origin": "producer",
+          "value": "attempt_02"
+        },
+        {
+          "item_id": "i2",
+          "ref": "ctx_i2@1",
+          "origin": "producer",
+          "value": "feedback_07"
+        },
+        {
+          "item_id": "i3",
+          "ref": "ctx_i3@1",
+          "origin": "producer",
+          "value": "group_artifact_08"
+        }
+      ],
+      "review": {
+        "ref": "review01@2",
+        "by": "teacher01",
+        "items": [
+          "i4",
+          "i1",
+          "i2",
+          "i3"
+        ],
+        "contexts": [
+          "ctx_i4@2",
+          "ctx_i1@1",
+          "ctx_i2@1",
+          "ctx_i3@1"
+        ],
+        "rubric": "missing",
+        "reason": "not_provided",
+        "acknowledged_by": "teacher01",
+        "decision": "prepare"
+      },
+      "composition": {
+        "portfolio_id": "p01",
+        "composition_revision": 2,
+        "sections": {
+          "responses": [
+            "i4"
+          ],
+          "evaluation": [
+            "i1",
+            "i2"
+          ],
+          "notes_for_reviewer": [
+            "i3"
+          ]
+        },
+        "review_ref": "review01@2",
+        "context_refs": [
+          "ctx_i4@2",
+          "ctx_i1@1",
+          "ctx_i2@1",
+          "ctx_i3@1"
+        ]
+      },
+      "export_decision": {
+        "decision_id": "decision2",
+        "principal": "teacher01",
+        "policy_revision": 1,
+        "audience_context_id": "reviewer01",
+        "action": "export",
+        "scope": {
+          "portfolio_id": "p01",
+          "portfolio_subject_id": "sub01",
+          "profile_binding_id": "b01",
+          "profile_revision": {
+            "portfolio_profile_id": "institutional_local",
+            "profile_revision": 1
+          }
+        },
+        "resource": "series01@2",
+        "items": [
+          "i4",
+          "i1",
+          "i2",
+          "i3"
+        ],
+        "issued_at": "2031-02-02T08:00:00Z",
+        "expires_at": "2031-02-02T09:00:00Z",
+        "effect": "allow",
+        "purpose": "institutional_evidence"
+      },
+      "edition": {
+        "snapshot_series_id": "series01",
+        "edition_number": 2,
+        "predecessor_edition": 1,
+        "seal_id": "seal2",
+        "snapshot_export_artifact_id": "export2",
+        "manifest_digest": "M2",
+        "logical_inventory_digest": "L2",
+        "directory_inventory_digest": "X2"
+      },
+      "teacher_view": "Rubric missing. Acknowledged.",
+      "reviewer_inventory": [
+        "Response 1.pdf",
+        "Assessment summary (reference)",
+        "Feedback.pdf",
+        "Collaborative work.pdf"
+      ],
+      "events": [],
+      "reviewer_task": "Explain how the doorway image shapes mood."
+    }
+  ],
+  "symbols": "M, L and X denote distinct hypothetical SHA-256 values. Only the original fixture and its derived token have computed hashes. These projections omit unchanged base records and independent non-export grants.",
+  "possible_external_event": {
+    "event_kind": "receipt_reported",
+    "recorded_by": "teacher01",
+    "reporting_party_ref": "reviewer01",
+    "occurred_at": "2031-02-01T08:40:00Z",
+    "external_evidence_ref": "independent_receipt01",
+    "external_evidence_digest": "R1",
+    "target": {
+      "snapshot_series_id": "series01",
+      "edition_number": 1,
+      "predecessor_edition": null,
+      "seal_id": "seal1",
+      "snapshot_export_artifact_id": "export1",
+      "manifest_digest": "M1",
+      "logical_inventory_digest": "L1",
+      "directory_inventory_digest": "X1"
+    },
+    "implied_approval": false
+  },
+  "cases": [
+    {
+      "id": "D01",
+      "name": "mixed_authorized",
+      "given": "Authorized producer reader candidates and registered local PDF/image with exact scope and selection",
+      "expected": "eligible to prepare; no automatic best attempt, score conversion or regulatory finding",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D02",
+      "name": "reference_only",
+      "given": "Producer has authorized summary/reference but no original bytes",
+      "expected": "retain reference only; original response slot remains missing",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D03",
+      "name": "wrong_subject",
+      "given": "Local claimed student conflicts with exact active Portfolio Subject",
+      "expected": "deny registration/association; no bytes visible in canonical dossier",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D04",
+      "name": "group_ambiguous",
+      "given": "Producer group artifact has membership but no individual relationship assertion",
+      "expected": "no individual authorship or score inference; unresolved attribution",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D05",
+      "name": "denied_or_withdrawn",
+      "given": "Producer access refused or source withdrawn after selection",
+      "expected": "no new byte access/re-export; preserve historical lineage without disclosure",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D06",
+      "name": "changed_bytes",
+      "given": "Registered local digest differs at preview or build",
+      "expected": "block new edition; exact earlier edition unchanged; corrected source needs new revision",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D07",
+      "name": "duplicate_bytes",
+      "given": "Two authorized files share bytes but have different attribution/subject assertions",
+      "expected": "distinct evidence identities; do not merge on digest",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D08",
+      "name": "missing_rubric",
+      "given": "Authorized response exists but scorer/rubric context unknown",
+      "expected": "advisory missing context; no fabricated rating or validity",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D09",
+      "name": "partial_registration",
+      "given": "Owned staged bytes published but canonical CAS fails",
+      "expected": "new association not visible; precise recovery receipt; prior revision intact",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D10",
+      "name": "source_path_escape",
+      "given": "Symlink/reparse/hardlink or nonregular/oversized source",
+      "expected": "refuse before copying or canonical registration",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D11",
+      "name": "suppressed_audience",
+      "given": "Teacher sees evidence but reviewer scope denies it",
+      "expected": "no reviewer payload, filename, count, identifier or existence leak",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D12",
+      "name": "sealed_then_corrected",
+      "given": "Edition 1 sealed, later corrected context and source revision",
+      "expected": "new Edition 2 links predecessor; Edition 1 bytes/hash unchanged",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D13",
+      "name": "local_export_only",
+      "given": "Verified local output package exists",
+      "expected": "state exported locally; no transmitted/received/approved/submitted claim",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D14",
+      "name": "independent_handoff",
+      "given": "External attributable evidence of receipt for exact edition is reviewed",
+      "expected": "record receipt fact only; no approval or eligibility inference",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D15",
+      "name": "new_reader_on_old_state",
+      "given": "V0.5 reader opens exact supported V0.4 state",
+      "expected": "same producer-backed records and immutable exports; no migration writes simply on read",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D16",
+      "name": "old_reader_on_new_state",
+      "given": "V0.4 reader sees unsupported local-source revision/graph",
+      "expected": "fail closed; no silent incomplete export, mutation or deletion",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D17",
+      "name": "core_notes_isolation",
+      "given": "User enters a private Note from dossier workflow",
+      "expected": "notes saved in Core; no dossier evidence or actor/student context passed; Home reload",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D18",
+      "name": "producer_revision",
+      "given": "Attempt 02 is superseded before freeze",
+      "expected": "Block and re-evaluate. Never substitute a newer attempt.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D19",
+      "name": "notes_as_source",
+      "given": "A private task appears in the evidence picker",
+      "expected": "Refuse. Notes cannot populate an item, context or export.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D20",
+      "name": "authority_drift",
+      "given": "Decision expires after preview",
+      "expected": "No export. Obtain fresh authority and confirm again.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D21",
+      "name": "hidden_equivalence",
+      "given": "Add a suppressed fifth item to a separate private draft",
+      "expected": "For identical permitted inputs, public filenames, ordinal sequence, counts, details and diagnostics are unchanged.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D22",
+      "name": "local_only",
+      "given": "Only the registered response is included with authorized review",
+      "expected": "Empty producer arrays, one local item. No fake Candidate or Publication.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D23",
+      "name": "reference_only_no_original",
+      "given": "Only i1 is present",
+      "expected": "Response absent, summary permitted as reference only.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D24",
+      "name": "interrupted_upgrade",
+      "given": "V2 marker durable, pointer still v1",
+      "expected": "Block ordinary access and reconcile exact upgrade intent.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D25",
+      "name": "uncertain_commit",
+      "given": "Pointer durable, response interrupted",
+      "expected": "Read back matching state and intent before retry. Never duplicate a revision.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D26",
+      "name": "wrong_export",
+      "given": "Pair Edition 1 with X2 or a different export ID",
+      "expected": "Reject the external fact and future Case link.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D27",
+      "name": "future_case",
+      "given": "Future authorized Case requests Edition 1 after correction",
+      "expected": "Pin p01, sub01, b01, Profile revision 1, series01/1, seal1, M1, L1, export1 and X1. No inferred policy outcome.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D28",
+      "name": "unreleased_evidence",
+      "given": "Concord evidence-only offered to the scored adapter",
+      "expected": "Unsupported. No candidate, Score or Grade.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D29",
+      "name": "retention",
+      "given": "Withdrawal after local export",
+      "expected": "Preserve sealed bytes and historical digests under restricted custody. Block new use and re-export. No external recall claim.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D30",
+      "name": "authority_missing",
+      "given": "Collector known, grant missing",
+      "expected": "Deny before source open.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D31",
+      "name": "identity_collision",
+      "given": "Same display name, different confirmed student IDs",
+      "expected": "Require exact ID selection. Refuse stale or mismatched links.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D32",
+      "name": "invalid_media",
+      "given": "PDF exceeds 100 pages or embeds an attachment",
+      "expected": "Reject before registration. No owned final object.",
+      "observation": "NOT_RUN"
+    },
+    {
+      "id": "D33",
+      "name": "duplicate_retry",
+      "given": "Same registration intent replayed with different digest",
+      "expected": "Conflict. Do not overwrite or silently register a successor.",
+      "observation": "NOT_RUN"
+    }
+  ],
+  "synthetic_only": true,
+  "reviewer_scope": {
+    "audience_context_id": "reviewer01",
+    "purpose": "institutional_evidence",
+    "recipient": "fictional institutional reviewer A",
+    "scope": {
+      "portfolio_id": "p01",
+      "portfolio_subject_id": "sub01",
+      "profile_binding_id": "b01",
+      "profile_revision": {
+        "portfolio_profile_id": "institutional_local",
+        "profile_revision": 1
+      }
+    },
+    "permitted": [
+      "i4 original and attributed task text",
+      "i1 reference summary",
+      "i2 feedback copy",
+      "i3 collaborative copy with group attribution"
+    ],
+    "withheld": [
+      "teacher_view",
+      "internal identifiers",
+      "authority records"
+    ]
+  },
+  "correction": "Same source bytes. The teacher corrects the task description only. D12 separately specifies the case with replacement source bytes."
+}

@@ -15,6 +15,7 @@ Architecture Decision Records document significant Vitrine decisions, their cont
 | [0007](0007-snapshot-export-checksum-and-immutability.md) | Snapshot, Export, Checksum, and Immutability | Accepted |
 | [0008](0008-privacy-redaction-and-audience-controls.md) | Privacy, Redaction, and Audience Controls | Accepted |
 | [0009](0009-regulated-portfolio-and-compliance-profiles.md) | Regulated Portfolio and Compliance Profiles | Accepted |
+| [0010](0010-teacher-evidence-dossiers.md) | Teacher Evidence Dossiers | Proposed |
 
 ## Status meanings
 

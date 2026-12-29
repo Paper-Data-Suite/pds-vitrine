@@ -2,6 +2,7 @@
 
 Vitrine v0.4.0 is the release baseline. Current development targets v0.5.0.
 See the [current qualification matrix](../README.md#current-status).
+Review the [proposed dossier contract](decisions/0010-teacher-evidence-dossiers.md) for #124 before implementing persistence.
 The #117 documents below preserve the v0.4.0 release preparation record.
 
 Vitrine now includes paper-native Reflection, Working Composition v2, teacher-guided
