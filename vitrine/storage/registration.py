@@ -62,16 +62,18 @@ class Registration:
 
     def finish(self, revision: int, digest: str) -> None:
         self.verify()
-        self.custody.persist_receipt(
-            canonical_json_bytes(
-                {
-                    "schema_version": "2",
-                    "kind": "registration_receipt",
-                    "request_id": self.intent.request_id,
-                    "intent_sha256": hashlib.sha256(self.intent.encode()).hexdigest(),
-                    "observed_revision": self.intent.expected_state_revision,
-                    "state_revision": revision,
-                    "state_sha256": digest,
-                }
-            )
-        )
+        self.custody.persist_receipt(receipt_bytes(self.intent, revision, digest))
+
+
+def receipt_bytes(intent: RegistrationIntent, revision: int, digest: str) -> bytes:
+    return canonical_json_bytes(
+        {
+            "schema_version": "2",
+            "kind": "registration_receipt",
+            "request_id": intent.request_id,
+            "intent_sha256": hashlib.sha256(intent.encode()).hexdigest(),
+            "observed_revision": intent.expected_state_revision,
+            "state_revision": revision,
+            "state_sha256": digest,
+        }
+    )

@@ -15,12 +15,9 @@ import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
 from vitrine.models import (
-    ActorAttribution,
-    ProfileRevisionRef,
     SnapshotEdition,
     SnapshotEntry,
     SnapshotExportArtifact,
@@ -34,9 +31,9 @@ from vitrine.snapshot_distribution import (
 from . import store
 from .dossier import RegistrationIntent
 from .local_custody import SyntheticCustody, _exclusive, _parent, _read
-from .local_evidence import EvidenceContext
+from .local_evidence import EvidenceContext, decode_evidence, registration_id
 from .paths import write_lock_path
-from .registration import Registration
+from .registration import Registration, receipt_bytes
 from .serialization import canonical_json_bytes as encode
 
 
@@ -324,11 +321,7 @@ class DesktopLab:
         for n in range(first + 1, end + 1):
             raw = _read(revisions / f"{n}.json", 65537)[0]
             body = json.loads(raw)["added_records"][0]
-            transaction = body["registration_intent_id"]
-            _check(
-                isinstance(transaction, str)
-                and re.fullmatch("[a-f0-9]{32}", transaction) is not None
-            )
+            transaction = registration_id(body)
             path = self.target / "dossier/registrations" / transaction / "intent.json"
             intent = RegistrationIntent.decode(_read(path, 16385)[0])
             _check(
@@ -336,28 +329,61 @@ class DesktopLab:
                 and intent.request_id not in requests
             )
             requests.add(intent.request_id)
-            scope = body["scope"]
-            authority = body["authority_ref"]
-            ctx = EvidenceContext(
-                portfolio_id=scope["portfolio_id"],
-                portfolio_subject_id=scope["portfolio_subject_id"],
-                profile_binding_id=scope["profile_binding_id"],
-                profile_revision=ProfileRevisionRef(**scope["profile_revision"]),
-                actor=ActorAttribution(**body["actor"]),
-                authority_id=authority["id"],
-                authority_revision=authority["revision"],
-                recorded_at=datetime.fromisoformat(body["recorded_at"]),
-                origin_kind=body["origin_kind"],
-            )
+            ctx = decode_evidence(body, intent)
             history.append((ctx, intent))
         return tuple(history)
+
+    def route(self) -> Path:
+        """Resolve a synthetic workspace only after checking transition state."""
+        with self.locked():
+            names = {p.name for p in self.root.iterdir()}
+            if not any(
+                n in ("vitrine-transition", "vitrine-v2")
+                or n.startswith("vitrine-v2-stage-")
+                for n in names
+            ):
+                self.baseline()
+                return self.root / "vitrine"
+            _check(not any(n.startswith("vitrine-v2-stage-") for n in names))
+            # Never interpret a missing activation as a legacy workspace.
+            _read(self.control / "active.json", 4097)
+            self._verified_history()
+            return self.target
+
+    def _verified_history(
+        self,
+    ) -> tuple[tuple[EvidenceContext, RegistrationIntent], ...]:
+        _check(not list(self.root.glob("vitrine-v2-stage-*")))
+        history = self._history()
+        self._verify(history)
+        return history
+
+    def recover_receipt(self, intent: RegistrationIntent) -> bool:
+        """Recover only an already committed registration. Never append or adopt bytes."""
+        with self.locked():
+            _check(self.authorize("recover") is True)
+            history = self._verified_history()
+            matches = [ctx for ctx, i in history if i == intent]
+            _check(len(matches) == 1)
+            body = self._successor(matches[0], intent)
+            receipt = receipt_bytes(
+                intent, intent.expected_state_revision + 1, _hash(body)
+            )
+            path = self.root / intent.paths(desktop=True)["receipt"]
+            try:
+                _exact(path, receipt)
+            except FileNotFoundError:
+                _check(self.authorize("repair_receipt") is True)
+                self.baseline()
+                _exclusive(path, receipt)
+                return True
+            return False
 
     def reconstruct(self) -> tuple[tuple[EvidenceContext, RegistrationIntent], ...]:
         """Replay the disk chain and verify canonical bytes before returning any record."""
         with self.locked():
             try:
-                history = self._history()
-                self._verify(history)
+                history = self._verified_history()
             except (
                 KeyError,
                 TypeError,
@@ -373,6 +399,7 @@ class DesktopLab:
         history: tuple[tuple[EvidenceContext, RegistrationIntent], ...] | None = None,
     ) -> tuple[int, str]:
         with self.locked():
+            _check(not list(self.root.glob("vitrine-v2-stage-*")))
             actual = self._history()
             _check(history is None or actual == history)
             return self._verify(actual)
@@ -402,6 +429,7 @@ class DesktopLab:
                 and adapter.paths
                 == {k: self.root / p for k, p in i.paths(desktop=True).items()}
             )
+            _check(not list(self.root.glob("vitrine-v2-stage-*")))
             actual = self._history()
             _check(history is None or history == actual)
             history = actual

@@ -1,5 +1,7 @@
 # Vitrine Documentation
 
+See [Work through a class](class-portfolios.md) for the development menu.
+See [Teacher workflow checks](development/teacher-workflow-checks.md) when changing portfolio actions.
 Vitrine v0.4.0 is the release baseline. Current development targets v0.5.0.
 See the [current qualification matrix](../README.md#current-status).
 Review the [accepted dossier contract](decisions/0010-teacher-evidence-dossiers.md) for #124 before implementing persistence.

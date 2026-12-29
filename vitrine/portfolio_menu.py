@@ -46,7 +46,10 @@ from vitrine.portfolio_services import (
     observe_portfolio_state_revision,
     show_portfolio,
 )
-from vitrine.portfolio_setup_menu import run_create_portfolio_for_student_menu
+from vitrine.portfolio_setup_menu import (
+    run_class_portfolios,
+    run_create_portfolio_for_student_menu,
+)
 from vitrine.profile_services import (
     ProfileBindingContext,
     ProfileRevisionSummary,
@@ -1333,6 +1336,7 @@ def run_portfolio_menu(
             "1. Create Portfolio for Student",
             "2. Open Portfolio",
             "3. List Portfolios",
+            "4. Work by class — open or set up several portfolios",
             "H. Help",
             "B. Back",
             "M. Main Menu",
@@ -1399,8 +1403,17 @@ def run_portfolio_menu(
                 for label in _portfolio_summary_labels(values):
                     _write(output, label)
                 _pause(input_fn)
+            elif choice == "4":
+                run_class_portfolios(
+                    root, input_fn=input_fn, output=output, clear_fn=clear_fn,
+                    actor=session_actor,
+                    open_portfolio=lambda pid: _portfolio_context(
+                        root=root, portfolio_id=pid, input_fn=input_fn, output=output,
+                        clear_fn=clear_fn, dependencies=dependencies, actor=session_actor,
+                    ),
+                )
             else:
-                _write(output, "Please choose 1-3, H, B, M, or Q.")
+                _write(output, "Please choose 1-4, H, B, M, or Q.")
                 _pause(input_fn)
         except (ValueError, RuntimeError) as exc:
             teacher_handoff.begin_screen(output, clear_fn, 'Portfolio workflow problem', legacy='Portfolio workflow problem')

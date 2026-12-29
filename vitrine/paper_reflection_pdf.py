@@ -312,7 +312,7 @@ def _wrap_exact_text(
 def _qr_image(payload: str) -> ImageReader:
     image = qrcode.make(payload)
     data = BytesIO()
-    image.save(data, format="PNG")
+    image.save(data)
     data.seek(0)
     return ImageReader(data)
 

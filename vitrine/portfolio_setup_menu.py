@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
 from typing import TextIO, TypeVar
@@ -30,6 +30,7 @@ from vitrine.profile_services import (
     get_portfolio_profile_binding,
     get_profile_revision,
 )
+from vitrine.storage.errors import VitrineStorageError
 from vitrine.subject_services import (
     IdentityDecisionContext,
     SubjectLinkView,
@@ -357,6 +358,7 @@ def _review_subject_identity_and_existing_portfolios(
     subject_ids: tuple[str, ...],
     subject_action: str | None,
     existing_subject_id: str | None,
+    concise: bool = False,
     input_fn: InputFunction,
     output: TextIO,
     clear_fn: ClearFunction,
@@ -382,6 +384,8 @@ def _review_subject_identity_and_existing_portfolios(
         if subject_id is not None and item.portfolio_subject_id == subject_id
     )
 
+    if concise and subject_action == "create_new" and not existing_portfolios:
+        return ""
     while True:
         teacher_handoff.begin_screen(output, clear_fn, 'Review Identity and Existing Portfolios')
         preferred = student.extra_fields.get("preferred_name", "").strip()
@@ -393,8 +397,8 @@ def _review_subject_identity_and_existing_portfolios(
             f"Student: {display_first} {student.last_name}",
             f"Exact roster reference: {reference.school_year} / "
             f"{reference.class_id} / {reference.student_id}",
-            f"Subject action: {action_label}",
-            f"Portfolio Subject: {subject_id or '(new Subject assigned at final plan)'}",
+            *(() if concise else (f"Subject action: {action_label}",
+                f"Portfolio Subject: {subject_id or '(new Subject assigned at final plan)'}")),
             "",
             "Resulting current/proposed class links",
         )
@@ -434,9 +438,9 @@ def _review_subject_identity_and_existing_portfolios(
                 _write(
                     output,
                     f"{index}. {portfolio.title_snapshot or '(untitled Portfolio)'}",
-                    f"   {portfolio.portfolio_id}",
+                    *(() if concise else (f"   {portfolio.portfolio_id}",)),
                     f"   Purpose: {purpose}",
-                    f"   Profile: {profile}",
+                    f"   Setup: {revision.label}" if concise and binding else f"   Profile: {profile}",
                 )
             _write(
                 output,
@@ -860,6 +864,17 @@ def run_create_portfolio_for_student_menu(
     if student is None:
         return None
 
+    return _setup_one(workspace_root, class_id, school_year, student, input_fn,
+                      output, clear_fn, actor)
+
+
+def _setup_one(
+    workspace_root: Path, class_id: str, school_year: str, student: StudentRecord,
+    input_fn: InputFunction, output: TextIO, clear_fn: ClearFunction,
+    actor: ActorAttribution | None, *,
+    shared: tuple[PortfolioSetupProfileChoice, str] | None = None,
+    created: Callable[[str], None] | None = None,
+) -> str | None:
     reference = ClassQualifiedStudentRef(
         school_year=school_year,
         class_id=class_id,
@@ -875,13 +890,19 @@ def run_create_portfolio_for_student_menu(
         )
         _pause(input_fn)
         return None
+    if resolution.student is None or (student.first_name, student.last_name) != (
+        resolution.student.first_name, resolution.student.last_name
+    ):
+        _write(output, "The class list changed. Please select the student again.")
+        _pause(input_fn)
+        return None
     if resolution.subject_status == "conflict":
         teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Setup Blocked', legacy='Portfolio Setup Blocked')
         _write(
             output,
             "",
-            "This exact roster reference has a Portfolio Subject identity conflict.",
-            "Use Portfolio Subject merge/split/correction/invalidation workflows first.",
+            "This student is linked to more than one record.",
+            "Check the student links before creating another portfolio.",
         )
         _pause(input_fn)
         return None
@@ -926,6 +947,7 @@ def run_create_portfolio_for_student_menu(
         subject_ids=resolution.subject_ids,
         subject_action=subject_action,
         existing_subject_id=existing_subject_id,
+        concise=shared is not None,
         input_fn=input_fn,
         output=output,
         clear_fn=clear_fn,
@@ -935,22 +957,30 @@ def run_create_portfolio_for_student_menu(
     if existing_choice:
         return existing_choice
 
-    purpose_kind = _choose_purpose(
-        input_fn=input_fn,
-        output=output,
-        clear_fn=clear_fn,
-    )
-    if purpose_kind is None:
-        return None
-    profile = _choose_profile(
-        workspace_root,
-        purpose_kind,
-        input_fn=input_fn,
-        output=output,
-        clear_fn=clear_fn,
-    )
-    if profile is None:
-        return None
+    if shared is None:
+        purpose_kind = _choose_purpose(
+            input_fn=input_fn,
+            output=output,
+            clear_fn=clear_fn,
+        )
+        if purpose_kind is None:
+            return None
+        profile = _choose_profile(
+            workspace_root,
+            purpose_kind,
+            input_fn=input_fn,
+            output=output,
+            clear_fn=clear_fn,
+        )
+        if profile is None:
+            return None
+    else:
+        profile, title = shared
+        purpose_kind = profile.purpose_kind
+        if profile not in list_portfolio_setup_profiles(workspace_root, purpose_kind=purpose_kind):
+            _write(output, "This setup has changed. Choose a new setup before continuing.")
+            _pause(input_fn)
+            return None
     profile_context = _profile_context(
         workspace_root,
         profile,
@@ -961,28 +991,31 @@ def run_create_portfolio_for_student_menu(
     if profile_context is None:
         return None
 
-    teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Details', legacy='Portfolio Details')
-    _write(
-        output,
-        "",
-        "H. Help",
-        "B. Back",
-        "M. Main Menu",
-        "Q. Quit",
-    )
-    title = _read(input_fn, "Title (optional): ")
-    if title.casefold() == "h":
-        _show_help(output, input_fn, clear_fn)
-        return None
-    if _navigation(title) is NavigationChoice.BACK:
-        return None
-    description = _read(input_fn, "Description (optional): ")
-    if description.casefold() == "h":
-        _show_help(output, input_fn, clear_fn)
-        return None
-    if _navigation(description) is NavigationChoice.BACK:
-        return None
+    if shared is None:
+        teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Details', legacy='Portfolio Details')
+        _write(
+            output,
+            "",
+            "H. Help",
+            "B. Back",
+            "M. Main Menu",
+            "Q. Quit",
+        )
+        title = _read(input_fn, "Title (optional): ")
+        if title.casefold() == "h":
+            _show_help(output, input_fn, clear_fn)
+            return None
+        if _navigation(title) is NavigationChoice.BACK:
+            return None
+        description = _read(input_fn, "Description (optional): ")
+        if description.casefold() == "h":
+            _show_help(output, input_fn, clear_fn)
+            return None
+        if _navigation(description) is NavigationChoice.BACK:
+            return None
 
+    else:
+        description = ""
     request = CreatePortfolioForStudentRequest(
         student_reference=reference,
         purpose_kind=purpose_kind,
@@ -998,7 +1031,7 @@ def run_create_portfolio_for_student_menu(
         plan = plan_create_portfolio_for_student(workspace_root, request)
     except PortfolioSetupError as error:
         teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Setup Blocked', legacy='Portfolio Setup Blocked')
-        _write(output, "", f"{error.code}: {error}")
+        _write(output, "", "Check this student and choose the setup again." if shared else f"{error.code}: {error}")
         _pause(input_fn)
         return None
     if not plan.ready:
@@ -1006,10 +1039,16 @@ def run_create_portfolio_for_student_menu(
         _write(
             output,
             "",
-            *tuple(f"- {code}" for code in plan.blocking_codes),
+            *(("Check the student, class and selected setup.",) if shared else tuple(f"- {code}" for code in plan.blocking_codes)),
             "",
             "No records were created.",
         )
+        _pause(input_fn)
+        return None
+
+    if shared is not None and (plan.subject_resolution != resolution or
+            plan.student != resolution.student or plan.selected_profile != profile):
+        _write(output, "The roster or portfolio changed. Select this student again.")
         _pause(input_fn)
         return None
 
@@ -1018,7 +1057,7 @@ def run_create_portfolio_for_student_menu(
         input_fn=input_fn,
         output=output,
         clear_fn=clear_fn,
-        render_review=lambda: _show_final_review(
+        render_review=lambda: _review_shared(plan, output) if shared else _show_final_review(
             plan,
             output=output,
             clear_fn=lambda: None,
@@ -1037,12 +1076,15 @@ def run_create_portfolio_for_student_menu(
         _write(
             output,
             "",
-            f"{error.code}: {error}",
-            "Nothing from this setup was partially created.",
+            "Check this student’s existing portfolios before trying again." if shared else f"{error.code}: {error}",
             "Review the setup again.",
         )
         _pause(input_fn)
         return None
+
+    if created is not None:
+        created(result.portfolio_id)
+        return result.portfolio_id
 
     teacher_handoff.begin_screen(output, clear_fn, 'Portfolio Created', legacy='Portfolio Created')
     _write(
@@ -1062,3 +1104,202 @@ def run_create_portfolio_for_student_menu(
 
 
 __all__ = ["run_create_portfolio_for_student_menu"]
+
+
+def _review_shared(plan: PortfolioSetupPlan, output: TextIO) -> None:
+    if plan.student is None or plan.selected_profile is None:
+        raise ValueError("Choose the student and setup again.")
+    student = plan.student
+    ref = student.reference
+    _write(
+        output,
+        "Create one portfolio",
+        "",
+        f"{student.display_name} (ID {ref.student_id})",
+        f"{ref.class_id} · {ref.school_year}",
+        f"{plan.request.title_snapshot or 'Untitled'} · {plan.request.purpose_kind.title()}",
+        f"Setup: {plan.selected_profile.label}",
+        "Sections: " + ", ".join(item.label for item in plan.selected_profile.sections),
+        "Audience: "
+        + ", ".join(
+            a.replace("_", " ") for a in plan.selected_profile.audience_classes
+        ),
+        *plan.selected_profile.known_limitations,
+        "Only this student will be affected. Nothing will be shared.",
+    )
+    _write(
+        output,
+        {
+            "create_new": "Start a separate student record.",
+            "link_existing": "Connect this student to the selected record.",
+        }.get(plan.subject_action or "", "Use the existing student record."),
+    )
+    for link in plan.resulting_links:
+        _write(
+            output,
+            f"  {link.reference.school_year} · {link.reference.class_id} · ID {link.reference.student_id}",
+        )
+    if plan.existing_portfolios:
+        _write(output, "This creates another portfolio. Existing work will be kept.")
+
+
+def run_class_portfolios(
+    root: Path,
+    *,
+    input_fn: InputFunction,
+    output: TextIO,
+    clear_fn: ClearFunction,
+    actor: ActorAttribution | None,
+    open_portfolio: Callable[[str], None],
+) -> None:
+    """Keep only shared setup choices and per-session progress across students."""
+    selected = _choose_class(root, input_fn=input_fn, output=output, clear_fn=clear_fn)
+    shared: tuple[PortfolioSetupProfileChoice, str] | None = None
+    done: dict[tuple[str, str, str], str] = {}
+    created_count = 0
+    remaining_only = False
+    query = ""
+    notice = ""
+    while selected is not None:
+        class_id, year = selected
+        if selected not in list_linkable_classes(root):
+            _write(output, "This class changed. Choose it again from Portfolios.")
+            _pause(input_fn)
+            return
+        roster = list_roster_students(root, class_id=class_id, school_year=year)
+        rows = [
+            student
+            for student in roster
+            if query
+            in f"{student.first_name} {student.last_name} {student.extra_fields.get('preferred_name', '')} {student.student_id}".casefold()
+        ]
+        if remaining_only:
+            rows = [
+                student
+                for student in rows
+                if (class_id, year, student.student_id) not in done
+            ]
+        teacher_handoff.begin_screen(output, clear_fn, "Class portfolios")
+        _write(
+            output,
+            f"{class_id} · {year} · {len(roster)} students",
+            f"Created this session across classes: {created_count}",
+            notice,
+        )
+        notice = ""
+        if shared:
+            _write(output, "X. Stop reusing this setup")
+            _write(
+                output, f"New portfolios: {shared[1] or 'Untitled'} · {shared[0].label}"
+            )
+        if query:
+            _write(output, "Filtered list · F then Enter shows everyone")
+        if not rows:
+            _write(
+                output, "No students in this view. Clear the search or show everyone."
+            )
+        _write(
+            output,
+            "R. Show everyone"
+            if remaining_only
+            else "R. Hide students created this session",
+        )
+        for number, student in enumerate(rows, 1):
+            label = (
+                student.extra_fields.get("preferred_name", "").strip()
+                or student.first_name
+            )
+            mark = " · Created" if (class_id, year, student.student_id) in done else ""
+            _write(
+                output,
+                f"{number}. {student.last_name}, {label} (ID {student.student_id}){mark}",
+            )
+        _write(
+            output,
+            "",
+            "Choose a student to open or create a portfolio.",
+            "S. Set up several portfolios   F. Find student   C. Change class",
+            "B. Back   M. Main Menu   Q. Quit",
+        )
+        teacher_handoff.notes_hint(output)
+        raw = _read(input_fn, "Choice: ")
+        teacher_handoff.notes_from_safe_menu(
+            raw, input_fn=input_fn, output=output, workspace_root=root
+        )
+        if not raw or _navigation(raw) is not None:
+            return
+        if raw.casefold() == "c":
+            selected = _choose_class(
+                root, input_fn=input_fn, output=output, clear_fn=clear_fn
+            )
+            query = ""
+            continue
+        if raw.casefold() == "f":
+            query = _read(input_fn, "Name or ID (Enter for everyone): ").casefold()
+            continue
+        if raw.casefold() == "r":
+            remaining_only = not remaining_only
+            continue
+        if raw.casefold() == "x":
+            shared = None
+            continue
+        if raw.casefold() == "s":
+            purpose = _choose_purpose(
+                input_fn=input_fn, output=output, clear_fn=clear_fn
+            )
+            if purpose:
+                profile = _choose_profile(
+                    root, purpose, input_fn=input_fn, output=output, clear_fn=clear_fn
+                )
+                if profile:
+                    _write(
+                        output,
+                        "Use a general title for all selected students and classes.",
+                        "You’ll review each student before saving. No work or comments are copied.",
+                    )
+                    title = _read(input_fn, "Shared title (optional): ")
+                    if _navigation(title) is None:
+                        shared = profile, title
+            continue
+        chosen = _numbered(raw, rows)
+        if chosen is None:
+            notice = "Choose a listed student or press F to search."
+            continue
+        fresh = list_roster_students(root, class_id=class_id, school_year=year)
+        if [s for s in fresh if s.student_id == chosen.student_id] != [chosen]:
+            notice = "The class list changed. Check the student and select again."
+            continue
+        if actor is None:
+            actor = _ensure_actor(
+                None, input_fn=input_fn, output=output, clear_fn=clear_fn
+            )
+            if actor is None:
+                continue
+        saved: list[str] = []
+        try:
+            result = _setup_one(
+                root,
+                class_id,
+                year,
+                chosen,
+                input_fn,
+                output,
+                clear_fn,
+                actor,
+                shared=shared,
+                created=saved.append if shared else None,
+            )
+        except (VitrineStorageError, PortfolioSetupError):
+            _write(
+                output,
+                "Saving could not be confirmed. Reopen this student and check existing portfolios before trying again.",
+            )
+            _pause(input_fn)
+            return
+        if saved:
+            created_count += 1
+            done[class_id, year, chosen.student_id] = saved[0]
+            notice = f"Saved for {chosen.first_name} {chosen.last_name}. Choose another student."
+            query = ""
+        elif result:
+            open_portfolio(result)

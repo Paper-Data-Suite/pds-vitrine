@@ -194,3 +194,52 @@ def test_restart_and_tamper(lab):
     (lab.target / "state/revisions/5.json").write_bytes(b"uncommitted")
     with pytest.raises(ValueError):
         restarted.reopen()
+
+
+def test_route_and_recover_lost_receipt(lab):
+    assert lab.route() == lab.root / "vitrine"
+    lab.upgrade()
+    assert lab.route() == lab.target
+    rev, digest = lab.reopen()
+    i = replace(BOUND, expected_state_revision=rev, expected_state_sha256=digest)
+    source = lab.root.parent / "fictional-inputs" / "sample.pdf"
+    source.parent.mkdir()
+    source.write_bytes(PDF)
+    adapter = SyntheticCustody(
+        lab.root,
+        source,
+        i,
+        CTX,
+        lambda *_: True,
+        lambda data, _: data == PDF,
+        desktop=True,
+    )
+    lab.append(None, CTX, adapter)
+    old = lab.reopen()
+    path = adapter.paths["receipt"]
+    saved = path.read_bytes()
+    path.unlink()
+    source.unlink()
+    with pytest.raises(ValueError):
+        replace(lab, authorize=lambda phase: phase != "repair_receipt").recover_receipt(
+            i
+        )
+    with pytest.raises(ValueError):
+        lab.recover_receipt(replace(i, request_id="wrong"))
+    assert not path.exists()
+    assert lab.recover_receipt(i)
+    assert not lab.recover_receipt(i)
+    assert path.read_bytes() == saved and lab.reopen() == old
+    path.write_bytes(b"conflicting")
+    with pytest.raises(ValueError):
+        lab.recover_receipt(i)
+    assert path.read_bytes() == b"conflicting"
+    (lab.control / "active.json").unlink()
+    with pytest.raises(FileNotFoundError):
+        lab.route()
+
+
+def test_no_legacy_fallback_from_staging(lab):
+    (lab.root / ("vitrine-v2-stage-" + "b" * 32)).mkdir()
+    with pytest.raises(ValueError):
+        lab.route()
