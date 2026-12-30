@@ -12,6 +12,7 @@ from pds_core.rosters import StudentRecord
 
 from vitrine import teacher_handoff
 from vitrine.class_reflections import run_reflections
+from vitrine.class_updates import update_class
 from vitrine.curation_services import CurationAuthorityGate
 from vitrine.menu_interactions import confirm_exact_phrase
 from vitrine.menu_types import ClearFunction, InputFunction
@@ -1160,6 +1161,7 @@ def run_class_portfolios(
     shared: tuple[PortfolioSetupProfileChoice, str] | None = None
     done: dict[tuple[str, str, str], str] = {}
     last_prompt = ""
+    guidance = ""
     created_count = 0
     remaining_only = False
     query = ""
@@ -1192,7 +1194,9 @@ def run_class_portfolios(
         )
         notice = ""
         if shared:
-            _write(output, "X. Stop reusing this setup")
+            _write(output, "A. Create missing portfolios   X. Stop reusing this setup")
+            if reflection_gate is not None:
+                _write(output, "G. Add shared section guidance")
             _write(
                 output, f"New portfolios: {shared[1] or 'Untitled'} · {shared[0].label}"
             )
@@ -1273,7 +1277,46 @@ def run_class_portfolios(
                         "Check Student Reflection for saved work before trying again."
                     )
             continue
+        if shared and (
+            raw.casefold() == "a"
+            or (raw.casefold() == "g" and reflection_gate is not None)
+        ):
+            actor = _ensure_actor(
+                actor, input_fn=input_fn, output=output, clear_fn=clear_fn
+            )
+            if actor is None:
+                continue
+            context = None
+            if raw.casefold() == "a":
+                context = _profile_context(
+                    root, shared[0], input_fn=input_fn, output=output, clear_fn=clear_fn
+                )
+                if context is None:
+                    continue
+            before = len(done)
+            try:
+                guidance = update_class(
+                    root,
+                    class_id,
+                    year,
+                    tuple(rows),
+                    setup=shared,
+                    actor=actor,
+                    gate=reflection_gate,
+                    context=context,
+                    input_fn=input_fn,
+                    output=output,
+                    clear_fn=clear_fn,
+                    done=done,
+                    previous=guidance,
+                )
+            except (VitrineStorageError, OSError, ValueError, RuntimeError):
+                _write(output, "Check saved portfolios before trying again.")
+            created_count += len(done) - before
+            _pause(input_fn)
+            continue
         if raw.casefold() == "x":
+            guidance = ""
             shared = None
             continue
         if raw.casefold() == "s":

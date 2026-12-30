@@ -31,3 +31,17 @@ decisions stay with each student. This screen does not share anything.
 To use the same question in another section, change classes with **C**, press **P**, choose that class’s students and enter **/reuse**. The last question that produced a PDF stays available during this visit.
 
 If preparation stops, check **Student Reflection** before trying again. Completed sheets stay saved. You can reprint an existing sheet there without issuing another one.
+
+## Create missing portfolios in one review
+
+Press **S** to choose a setup and a general title. Use **F** first if you want a smaller group. Press **A** to see who can receive a new portfolio. Choose numbers such as **1,3** or type **ALL** for the numbered students. Check the class, names, setup and title, then type **CREATE PORTFOLIOS**. Cancel before confirming to leave everyone unchanged.
+
+Students with an existing portfolio or a link that needs checking stay off the numbered list. Open those students individually. To repeat the setup for another class, press **C** and review that class separately.
+
+## Add a checklist or instructions
+
+With a setup selected, press **G**, choose a section and enter general guidance, such as *Include your first draft, a revision and a short explanation of the change.* Select the students and confirm with **ADD GUIDANCE**.
+
+This adds a separate note to each matching portfolio. The shared title is only for creation. Check the actual portfolio titles in the preview. Previously entered guidance and individual edits stay in place. Nothing is sent to students. To add a correction, write a new note that explains what changed.
+
+Use **/reuse** at the guidance prompt to repeat the last saved text during this visit. Press **X** to clear the setup and guidance. If saving stops, check the last student before continuing. Running the preview again skips existing portfolios and identical guidance already recorded in that section.

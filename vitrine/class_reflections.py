@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TextIO
+from typing import TextIO, TypeVar
 from uuid import uuid4
 
 from pds_core.rosters import StudentRecord
@@ -138,7 +138,10 @@ def preview(
     return state.state_revision, tuple(ready), tuple(skipped)
 
 
-def select(raw: str, ready: tuple[Target, ...]) -> tuple[Target, ...]:
+_T = TypeVar("_T")
+
+
+def select(raw: str, ready: tuple[_T, ...]) -> tuple[_T, ...]:
     if raw.strip().lower() == "all":
         return ready
     tokens = [v.strip() for v in raw.split(",")]
