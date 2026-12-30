@@ -78,3 +78,14 @@ The opt-in launcher can call TeacherSession.edit_class with the chosen course, y
 The class review decision covers roster and setup metadata. A separate preview decision covers each proposed row before display and review. Each service mutation requires a fresh decision for that action, student, subject, portfolio, binding, section and state revision. Requests carry the candidate ID or the proposed guidance digest and, for replacement, the prior annotation ID and revision. Permission failures stop the save loop. Reopening the same action skips changes already saved. The session keeps reusable text in memory only. Discard the session on logout.
 
 The same deployment limits as C13 apply. The provider must explicitly support the new review, preview and mutation actions. Existing menus are unchanged.
+
+## C15 · Class portfolios from Home
+
+A trusted launcher supplies the authenticated TeacherSession to run_menu as teacher_session. This opens class portfolios directly. The session's workspace stays fixed. Back, Main Menu and permission failures never enter the older menus. A launcher must refuse failed authentication before calling run_menu. Omitting the session still starts the existing local interface.
+
+1. Choose a class and setup. On the first preparation, enter a general title that works across classes.
+2. Prepare missing portfolios, add instructions, or replace matching text. Review the names before confirming. Use /reuse for previously saved instructions in the same section.
+3. Select single matches together. For multiple matches, choose one numbered item per student. Leave out students who need more time. Nothing is sent.
+4. Press C to switch classes. The same setup and title carry over when the setup remains available. S changes the setup or title for future preparation. M returns to the class list and Q quits.
+
+The provider must allow list_setup for each visible profile in the selected class and year. Setup visibility does not grant any write. Multiple matches require distinct labels, ready items, no active selection among them and permission to preview every choice. ALL and two choices for one student are refused. Conditional items, indistinguishable titles and unresolved student links still require individual attention outside this flow. No operating system sign-in, evidence import, placement or release is added.

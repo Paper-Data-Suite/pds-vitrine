@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import TextIO
@@ -102,6 +102,7 @@ def review_edits(
     check: Check,
     shared: dict[tuple[PortfolioSetupProfileChoice, str], str],
     *,
+    alternatives: bool = False,
     input_fn: InputFunction,
     output: TextIO,
     clear_fn: ClearFunction,
@@ -219,17 +220,20 @@ def review_edits(
                 and c.profile_binding_id == bid
                 and section.section_id in c.eligible_section_ids
             ]
-            if (
-                len(matches) != 1
-                or matches[0].condition_state != "ready_for_consideration"
-            ):
+            if not matches or (len(matches) > 1) != alternatives:
                 continue
-            candidate = matches[0]
+            if any(c.condition_state != "ready_for_consideration" for c in matches):
+                continue
             if any(
-                a.candidate_id == candidate.candidate_id
+                a.candidate_id in {c.candidate_id for c in matches}
                 for a in curation.active_selections(portfolio_id=pid)
             ):
                 continue
+            if len({c.display_snapshot.strip().casefold() for c in matches}) != len(
+                matches
+            ):
+                continue
+            candidate = matches[0]
         else:
             notes = [
                 n
@@ -267,12 +271,17 @@ def review_edits(
             prior.annotation_revision if prior else None,
             sha256(content.encode()).hexdigest() if content else None,
         )
-        if not check("preview_" + operation, revision, (sid,), edit):
-            continue
         label = f"{row.first_name} {row.last_name} ({sid}) · {p.title_snapshot or 'Untitled'}"
         if candidate:
-            label += " · " + candidate.display_snapshot
-        available.append((edit, label))
+            group = []
+            for item in matches:
+                choice = replace(edit, candidate=item.candidate_id)
+                if check("preview_" + operation, revision, (sid,), choice):
+                    group.append((choice, label + " · " + item.display_snapshot))
+            if len(group) == len(matches):
+                available.extend(group)
+        elif check("preview_" + operation, revision, (sid,), edit):
+            available.append((edit, label))
 
     def current(items: tuple[tuple[Edit, str], ...]) -> bool:
         return (
@@ -286,17 +295,26 @@ def review_edits(
     if not current(tuple(available)):
         say(stop)
         return
-    if len(rows) != len(available):
+    if alternatives:
+        say("Choose one item per student. Leave out anyone you want to revisit.")
+    elif len(rows) != len(available):
         say("Only matching students are listed. Check other portfolios individually.")
     if not available:
         say("No matching changes to make.")
         return
     for i, (_, label) in enumerate(available, 1):
         say(f"{i}. {label}")
-    changes = select(
-        read("Numbers (1,3), ALL listed students, or Enter to cancel: "),
-        tuple(available),
+    raw = read(
+        "Item numbers (1,3) or Enter to cancel: "
+        if alternatives
+        else "Numbers (1,3), ALL listed students, or Enter to cancel: "
     )
+    changes = select(raw, tuple(available))
+    if alternatives and (
+        raw.casefold() == "all" or len({e.student for e, _ in changes}) != len(changes)
+    ):
+        say("Nothing saved. Choose just one item per student by number.")
+        return
     if not changes:
         return
 

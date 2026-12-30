@@ -23,6 +23,8 @@ from vitrine.menu_types import ClearFunction, InputFunction
 from vitrine.portfolio_menu import run_portfolio_menu
 from vitrine.profile_menu import run_profile_menu
 from vitrine.subject_menu import run_subject_menu
+from vitrine.teacher_session import TeacherSession
+from vitrine.teacher_workspace import run_workspace
 from vitrine.workflow_context import (
     VitrineWorkflowDependencies,
     default_workflow_dependencies,
@@ -187,13 +189,16 @@ def run_menu(
     output: TextIO | None = None,
     clear_fn: ClearFunction = clear_screen,
     dependencies: VitrineWorkflowDependencies | None = None,
+    teacher_session: TeacherSession | None = None,
     interactive: bool | None = None,
 ) -> int:
     """Run the minimal teacher-facing menu without creating workspace state."""
     stream = sys.stdout if output is None else output
-    workflow_dependencies = dependencies or default_workflow_dependencies()
     session_interactive = teacher_handoff.interactive_session(stream) if interactive is None else interactive
     with teacher_handoff.menu_session(session_interactive):
+        if teacher_session is not None:
+            return run_workspace(teacher_session, input_fn=input_fn, output=stream, clear_fn=clear_fn)
+        workflow_dependencies = dependencies or default_workflow_dependencies()
         try:
             while True:
                 clear_fn()

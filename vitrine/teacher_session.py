@@ -11,7 +11,11 @@ from vitrine.class_edits import Edit, review_edits
 from vitrine.class_updates import update_class
 from vitrine.menu_types import ClearFunction, InputFunction
 from vitrine.models import ActorAttribution
-from vitrine.portfolio_setup import PortfolioSetupPlan, PortfolioSetupProfileChoice
+from vitrine.portfolio_setup import (
+    PortfolioSetupPlan,
+    PortfolioSetupProfileChoice,
+    list_portfolio_setup_profiles,
+)
 from vitrine.profile_services import ProfileBindingContext
 from vitrine.subject_services import (
     list_linkable_classes,
@@ -237,6 +241,26 @@ class TeacherSession:
             authorize=authorize,
         )
 
+    def setups(self, course: str, year: str) -> tuple[PortfolioSetupProfileChoice, ...]:
+        if (course, year) not in self.classes():
+            return ()
+        revision = observe_state_revision(self._root)
+        choices = tuple(
+            profile
+            for purpose in ("improvement", "showcase")
+            for profile in list_portfolio_setup_profiles(
+                self._root, purpose_kind=purpose
+            )
+            if self._decision(course, year, "list_setup", revision, profile=profile)
+            is not None
+        )
+        return (
+            choices
+            if observe_state_revision(self._root) == revision
+            and (course, year) in self.classes()
+            else ()
+        )
+
     def edit_class(
         self,
         course: str,
@@ -244,13 +268,15 @@ class TeacherSession:
         profile: PortfolioSetupProfileChoice,
         operation: str,
         *,
+        alternatives: bool = False,
         input_fn: InputFunction,
         output: TextIO,
         clear_fn: ClearFunction,
     ) -> None:
         login = self._login
         if (
-            operation not in ("add_guidance", "edit_guidance", "select_evidence")
+            (alternatives and operation != "select_evidence")
+            or operation not in ("add_guidance", "edit_guidance", "select_evidence")
             or login is None
             or (course, year) not in self.classes()
         ):
@@ -282,6 +308,7 @@ class TeacherSession:
             actor,
             check,
             self._shared,
+            alternatives=alternatives,
             input_fn=input_fn,
             output=output,
             clear_fn=clear_fn,
