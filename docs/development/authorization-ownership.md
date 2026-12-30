@@ -53,3 +53,16 @@ The target versions in [the qualification script](../../scripts/qualify_current_
 2. Start with visibility and creation. Prove that losing class access removes names, counts and shortcuts, including after returning from Notes or class management. A typed identifier cannot recover access. Test repeated IDs in different classes, changed rosters, expiry, unavailable policy and scope changes between preview and commit.
 3. Test independent producer refusal, changed input bytes, partial saves and replay. Refuse a changed plan without silently dropping evidence. Preserve prior completed work. Require separate output decisions before institutional handoff.
 4. Qualify the installed providers on Windows with fictional data before any operational rollout. Keep [#119](https://github.com/Paper-Data-Suite/pds-vitrine/issues/119) and [#123](https://github.com/Paper-Data-Suite/pds-vitrine/issues/123) open through their release gates.
+
+## C13 · One teacher session across classes
+
+A trusted launcher can now supply [TeacherSession](../../vitrine/teacher_session.py) with a local session lookup and a school policy decision function. A teacher chooses a setup once, reviews a numbered list for each class and confirms creation once per class. Successful saves survive interruption. Reopen the class with a fresh session and the same setup to see who still needs a portfolio. Existing portfolios are skipped.
+
+The launcher must authenticate the teacher independently and provide a unique session ID, stable principal, current policy revision and expiry. A locally provisioned policy can operate offline only while its freshness, clock and revocation requirements remain satisfied. Return no login when uncertain. Windows login alone, typed names and classroom files supply no permissions. A changed session or policy requires a new session object.
+
+- Allow class labels separately for each workspace, class and year.
+- Allow the whole listed roster and its portfolio setup status before showing names or redrawing review. Deny the class view if any row is outside scope. Internal roster lookup and the provider run inside the trusted boundary.
+- Decide each creation against the fresh plan, student, profile audiences and state revision. Return a unique decision ID and a bounded validity interval in UTC epoch seconds. Never log the full request, which can include student details.
+- Use one sequential workflow per session. Decision checks precede service calls. They do not guarantee atomic revocation during a write or remove text already displayed.
+
+This is an opt-in integration path tested with fictional providers. No Windows identity provider, policy provisioning, production menu routing or protection for other entry points is supplied here. Keep legacy entry points out of a managed launch until enforcement extends to them. Guidance, evidence and distribution require separate decisions.

@@ -1,6 +1,7 @@
 """Reviewed creation and additive section guidance for a visible class."""
 
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
@@ -24,6 +25,7 @@ from vitrine.models import (
 )
 from vitrine.portfolio_setup import (
     CreatePortfolioForStudentRequest,
+    PortfolioSetupPlan,
     PortfolioSetupProfileChoice,
     create_portfolio_for_student,
     list_portfolio_setup_profiles,
@@ -50,6 +52,8 @@ def update_class(
     clear_fn: ClearFunction,
     done: dict[tuple[str, str, str], str],
     previous: str,
+    visible: Callable[[int | None], bool] | None = None,
+    authorize: Callable[[PortfolioSetupPlan], bool] | None = None,
 ) -> str:
     def say(line: str) -> None:
         print(line, file=output)
@@ -102,6 +106,9 @@ def update_class(
         return previous
     state, records = load_current_records_with_state(root)
     revision = state.state_revision
+    if visible is not None and not visible(revision):
+        say("Access could not be confirmed. Reopen your class to try again.")
+        return previous
     identity = project_identity_state(records)
     profiles = project_profile_state(records)
     counts = Counter(r.student_id for r in rows)
@@ -167,7 +174,12 @@ def update_class(
         say("No changes. Choose each listed number once.")
         return previous
 
+    class AccessChanged(Exception):
+        pass
+
     def review() -> None:
+        if visible is not None and not visible(revision):
+            raise AccessChanged
         say(f"{course} · {year} · {len(chosen)} students")
         say(detail)
         if context is not None:
@@ -187,17 +199,24 @@ def update_class(
             say(item[-1])
         say("Existing work and individual edits stay in place. Nothing will be sent.")
 
-    if not confirm_exact_phrase(
-        expected_phrase=action,
-        input_fn=input_fn,
-        output=output,
-        clear_fn=clear_fn,
-        render_review=review,
-    ):
+    try:
+        if not confirm_exact_phrase(
+            expected_phrase=action,
+            input_fn=input_fn,
+            output=output,
+            clear_fn=clear_fn,
+            render_review=review,
+        ):
+            return previous
+    except AccessChanged:
+        say("Access changed. Reopen your class to try again.")
         return previous
     saved = 0
     for row, ref, subject, pid, label in chosen:
         try:
+            if visible is not None and not visible(revision):
+                say("Access changed. Reopen your class to continue.")
+                break
             if (course, year) not in list_linkable_classes(root) or [
                 r
                 for r in list_roster_students(root, class_id=course, school_year=year)
@@ -227,6 +246,9 @@ def update_class(
                 if not plan.ready:
                     say(f"{label} — check this setup individually.")
                     continue
+                if authorize is not None and not authorize(plan):
+                    say("Access could not be confirmed. Reopen the class to continue.")
+                    break
                 result = create_portfolio_for_student(root, plan, actor=actor)
                 revision = result.state_revision
                 done[course, year, row.student_id] = result.portfolio_id
