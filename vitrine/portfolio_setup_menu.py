@@ -11,6 +11,7 @@ from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 from pds_core.rosters import StudentRecord
 
 from vitrine import teacher_handoff
+from vitrine.class_editions import run_editions
 from vitrine.class_readiness import Readiness, readiness
 from vitrine.class_reflections import run_reflections
 from vitrine.class_updates import update_class
@@ -45,6 +46,7 @@ from vitrine.subject_services import (
     list_subjects,
     show_subject,
 )
+from vitrine.workflow_context import VitrineWorkflowDependencies
 
 _Choice = TypeVar("_Choice")
 
@@ -1157,6 +1159,7 @@ def run_class_portfolios(
     actor: ActorAttribution | None,
     open_portfolio: Callable[[str], None],
     reflection_gate: CurationAuthorityGate | None = None,
+    dependencies: VitrineWorkflowDependencies | None = None,
 ) -> None:
     """Keep only shared setup choices and per-session progress across students."""
     selected = _choose_class(root, input_fn=input_fn, output=output, clear_fn=clear_fn)
@@ -1215,6 +1218,8 @@ def run_class_portfolios(
         )
         notice = ""
         if dashboard:
+            if dependencies is not None and revision is not None:
+                _write(output, "E. Build ready student editions")
             _write(
                 output,
                 summary,
@@ -1277,6 +1282,31 @@ def run_class_portfolios(
         )
         if not raw or _navigation(raw) is not None:
             return
+        if (
+            raw.casefold() == "e"
+            and dashboard
+            and dependencies is not None
+            and revision is not None
+        ):
+            actor = _ensure_actor(
+                actor, input_fn=input_fn, output=output, clear_fn=clear_fn
+            )
+            if actor is not None:
+                run_editions(
+                    root,
+                    class_id,
+                    year,
+                    tuple(rows),
+                    checks,
+                    revision,
+                    actor=actor,
+                    dependencies=dependencies,
+                    input_fn=input_fn,
+                    output=output,
+                    clear_fn=clear_fn,
+                )
+                _pause(input_fn)
+            continue
         if raw.casefold() == "d":
             dashboard = not dashboard
             attention_only = False

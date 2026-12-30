@@ -1,7 +1,7 @@
 """Read-only class view. Reuse the same completion rules as individual portfolios."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from pds_core.rosters import StudentRecord
@@ -31,6 +31,9 @@ class Readiness:
     action: str
     portfolio_id: str = ""
     complete: bool = False
+    buildable: bool = False
+    student_rule: str = ""
+    title: str = ""
 
 
 def describe(
@@ -76,12 +79,22 @@ def describe(
         tasks.append("Follow up on review")
     if tasks:
         return Readiness(" · ".join(dict.fromkeys(tasks)), pid)
+    if status.is_complete and status.student_presentation_missing:
+        return Readiness("Finish student copy from saved edition", pid)
     if status.is_complete:
         return Readiness("Complete", pid, True)
     if status.can_build_current:
+        rules = [
+            r.audience_rule_id
+            for r in working.audience_rules
+            if r.audience_class == "student"
+            and r.presentation_class == "student_portfolio"
+        ]
         return Readiness(
             "Ready to update" if status.state == "update_ready" else "Ready to build",
             pid,
+            buildable=True,
+            student_rule=rules[0] if len(rules) == 1 else "",
         )
     return Readiness("Review portfolio", pid)
 
@@ -131,7 +144,10 @@ def readiness(
                         records, portfolio_id=pid
                     ),
                 )
-                results[sid] = describe(working, status)
+                results[sid] = replace(
+                    describe(working, status),
+                    title=context.portfolio.title_snapshot or "Untitled",
+                )
             except (ValueError, RuntimeError, OSError, VitrineStorageError):
                 results[sid] = Readiness("Check portfolio individually", pid)
     return revision, results

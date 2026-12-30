@@ -56,3 +56,13 @@ Press **D** in the class list. The count covers the current group, including any
 - **Ready to build** means you can make the first edition. **Ready to update** means an earlier edition exists and you can make a newer one. **Complete** means a finished edition matches the current work. It does not confirm delivery to a student.
 
 Choose a number to open a single matched portfolio or resolve a setup question. The list refreshes when you return. Press **D** again for the ordinary list. Checking progress alone saves and sends nothing.
+
+## Build several student editions
+
+1. From **Work by class**, press **D** to check progress, then **E** to preview student editions. Use **F** first to narrow the list.
+2. Check the names, IDs and portfolio titles. Enter numbers such as **1,3** or **ALL** for the numbered students. If a student needs an individual choice or review, open their portfolio separately.
+3. Review the work and reflections under each name. Type **BUILD EDITIONS** to save local digital and printable copies. Press Enter instead to cancel.
+
+The list includes first editions and updates with one clear student format. Building keeps earlier editions. It does not print, send, or change which edition is marked current. Building requires configured permissions and the paper tools.
+
+If a batch stops, check the named student's saved work before trying again. For **Finish student copy from saved edition**, open the saved edition and choose **Create Student Portfolio Presentation** when available. Return to the class and press **E** again to see who still needs a build. Completed portfolios stay out of the batch.

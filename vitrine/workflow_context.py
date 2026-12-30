@@ -93,6 +93,11 @@ class VitrineWorkflowDependencies:
     )
     development_fixture_mode: bool = False
 
+    @property
+    def snapshot_gate_configured(self) -> bool:
+        """The default unresolved gate cannot authorize a build."""
+        return not isinstance(self.snapshot_build_authority_gate, _UnresolvedSnapshotGate)
+
 
 
 def build_installed_producer_registry() -> PublicationProducerRegistry:

@@ -19,6 +19,11 @@ from vitrine.working_composition import WorkingCompositionRequirementSummary
 def test_status():
     working = _working()
     status = project_portfolio_completion(working, _history(composition_revision=2))
+    assert not describe(working, status).complete
+    assert "Finish student copy" in describe(working, status).action
+    status = project_portfolio_completion(
+        working, _history(composition_revision=2, with_presentation=True)
+    )
     assert describe(working, status).complete
     assert (
         describe(working, replace(status, state="update_ready")).action
