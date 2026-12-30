@@ -16,7 +16,10 @@ from vitrine.current_portfolio_execution import (
 )
 from vitrine.current_portfolio_surface import print_current_portfolio_preparation
 from vitrine.models import ActorAttribution
-from vitrine.workflow_context import VitrineWorkflowDependencies
+from vitrine.workflow_context import (
+    VitrineWorkflowDependencies,
+    snapshot_gate_available,
+)
 
 
 class CurrentPortfolioCliError(RuntimeError):
@@ -193,6 +196,12 @@ def run_current_portfolio_build_export_command(
             "current_portfolio_build.preparation_blocked",
             "Current Portfolio preparation has blocking reasons; "
             "no write was attempted.",
+        )
+
+    if not snapshot_gate_available(dependencies.snapshot_build_authority_gate):
+        raise CurrentPortfolioCliError(
+            "current_portfolio_build.preparation_blocked",
+            "Build permissions are unavailable. No write was attempted.",
         )
 
     result = execute_prepared_current_portfolio_build(

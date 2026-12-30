@@ -32,7 +32,10 @@ from vitrine.portfolio_output_opening import (
     open_student_portfolio_html,
 )
 from vitrine.teacher_presentation import teacher_term
-from vitrine.workflow_context import VitrineWorkflowDependencies
+from vitrine.workflow_context import (
+    VitrineWorkflowDependencies,
+    snapshot_gate_available,
+)
 from vitrine.working_composition import prepare_working_composition
 
 T = TypeVar("T")
@@ -590,6 +593,11 @@ def run_current_portfolio_build_export_menu(
                     preparation,
                     output=output,
                 )
+            return
+
+        if not snapshot_gate_available(dependencies.snapshot_build_authority_gate):
+            _write(output, "Build permissions are unavailable. Nothing was written.")
+            _pause(input_fn)
             return
 
         def render_final_confirmation() -> None:

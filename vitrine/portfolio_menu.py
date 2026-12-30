@@ -1171,6 +1171,7 @@ def _portfolio_context(
     clear_fn: ClearFunction,
     dependencies: VitrineWorkflowDependencies,
     actor: ActorAttribution | None,
+    class_context: str = "",
 ) -> None:
     while True:
         detail = show_portfolio(root, portfolio_id)
@@ -1178,6 +1179,7 @@ def _portfolio_context(
         _write(
             output,
             f"Portfolio — {detail.summary.title_snapshot or detail.summary.subject_display_label or portfolio_id}",
+            *((class_context,) if class_context else ()),
             "",
             "1. Portfolio Overview",
             "2. Profile Binding",
@@ -1407,11 +1409,11 @@ def run_portfolio_menu(
                 run_class_portfolios(
                     root, input_fn=input_fn, output=output, clear_fn=clear_fn,
                     actor=session_actor,
-                    reflection_gate=dependencies.curation_authority_gate,
                     dependencies=dependencies,
-                    open_portfolio=lambda pid: _portfolio_context(
+                    open_portfolio=lambda pid, current_actor, label: _portfolio_context(
                         root=root, portfolio_id=pid, input_fn=input_fn, output=output,
-                        clear_fn=clear_fn, dependencies=dependencies, actor=session_actor,
+                        clear_fn=clear_fn, dependencies=dependencies, actor=current_actor,
+                        class_context=label,
                     ),
                 )
             else:

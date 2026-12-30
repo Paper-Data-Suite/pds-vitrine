@@ -114,10 +114,12 @@ def _choose_class(
     input_fn: InputFunction,
     output: TextIO,
     clear_fn: ClearFunction,
+    by_class: bool = False,
 ) -> tuple[str, str] | None:
     while True:
         classes = list_linkable_classes(root)
-        teacher_handoff.begin_screen(output, clear_fn, 'Create Portfolio for Student', legacy='Create Portfolio for Student')
+        heading = "Class portfolios" if by_class else "Create Portfolio for Student"
+        teacher_handoff.begin_screen(output, clear_fn, heading, legacy=heading)
         _write(output, "", "Select class")
         if not classes:
             _write(output, "", "No usable Core class rosters were found.")
@@ -536,8 +538,8 @@ def _choose_profile(
             _write(
                 output,
                 f"{index}. {profile.label}",
-                f"   {profile.reference.portfolio_profile_id}:"
-                f"{profile.reference.profile_revision}",
+                *((f"   {profile.reference.portfolio_profile_id}:{profile.reference.profile_revision}",)
+                    if sum(p.label == profile.label for p in profiles) > 1 else ()),
                 f"   Sections: {sections}",
                 f"   Requirements: {profile.requirement_count}",
             )
@@ -1157,12 +1159,18 @@ def run_class_portfolios(
     output: TextIO,
     clear_fn: ClearFunction,
     actor: ActorAttribution | None,
-    open_portfolio: Callable[[str], None],
+    open_portfolio: Callable[[str, ActorAttribution | None, str], None],
     reflection_gate: CurationAuthorityGate | None = None,
     dependencies: VitrineWorkflowDependencies | None = None,
 ) -> None:
     """Keep only shared setup choices and per-session progress across students."""
-    selected = _choose_class(root, input_fn=input_fn, output=output, clear_fn=clear_fn)
+    if dependencies is not None:
+        reflection_gate = (
+            dependencies.curation_authority_gate
+            if dependencies.curation_gate_configured else None
+        )
+    can_build = dependencies is not None and dependencies.snapshot_gate_configured
+    selected = _choose_class(root, input_fn=input_fn, output=output, clear_fn=clear_fn, by_class=True)
     shared: tuple[PortfolioSetupProfileChoice, str] | None = None
     done: dict[tuple[str, str, str], str] = {}
     last_prompt = ""
@@ -1218,8 +1226,10 @@ def run_class_portfolios(
         )
         notice = ""
         if dashboard:
-            if dependencies is not None and revision is not None:
+            if can_build and revision is not None:
                 _write(output, "E. Build ready student editions")
+            elif dependencies is not None and not can_build:
+                _write(output, "Building editions needs permissions that are unavailable here.")
             _write(
                 output,
                 summary,
@@ -1271,7 +1281,8 @@ def run_class_portfolios(
             *(
                 ("P. Prepare paper reflections for this list",)
                 if reflection_gate is not None
-                else ()
+                else ("Shared guidance and paper reflections need classroom permissions.",)
+                if dependencies is not None else ()
             ),
             "B. Back   M. Main Menu   Q. Quit",
         )
@@ -1282,6 +1293,13 @@ def run_class_portfolios(
         )
         if not raw or _navigation(raw) is not None:
             return
+        if dependencies is not None and (
+            (raw.casefold() in {"g", "p"} and reflection_gate is None)
+            or (raw.casefold() == "e" and not can_build)
+        ):
+            _write(output, "This action needs permissions that are unavailable here. Nothing was saved.")
+            _pause(input_fn)
+            continue
         if (
             raw.casefold() == "e"
             and dashboard
@@ -1315,10 +1333,13 @@ def run_class_portfolios(
             attention_only = not attention_only
             continue
         if raw.casefold() == "c":
-            selected = _choose_class(
-                root, input_fn=input_fn, output=output, clear_fn=clear_fn
+            choice = _choose_class(
+                root, input_fn=input_fn, output=output, clear_fn=clear_fn, by_class=True
             )
-            query = ""
+            if choice is not None and choice != selected:
+                selected = choice
+                query = ""
+                remaining_only = False
             continue
         if raw.casefold() == "f":
             query = _read(input_fn, "Name or ID (Enter for everyone): ").casefold()
@@ -1418,6 +1439,10 @@ def run_class_portfolios(
         if [s for s in fresh if s.student_id == chosen.student_id] != [chosen]:
             notice = "The class list changed. Check the student and select again."
             continue
+        student_label = (
+            f"{chosen.first_name} {chosen.last_name} (ID {chosen.student_id})"
+            f" · {class_id} · {year}"
+        )
         if dashboard and checks[chosen.student_id].portfolio_id:
             try:
                 if (class_id, year) not in list_linkable_classes(root) or load_current_state(root).state_revision != revision:
@@ -1426,7 +1451,7 @@ def run_class_portfolios(
             except (VitrineStorageError, OSError, RuntimeError, ValueError):
                 notice = "Could not confirm the portfolio. Check the class again."
                 continue
-            open_portfolio(checks[chosen.student_id].portfolio_id)
+            open_portfolio(checks[chosen.student_id].portfolio_id, actor, student_label)
             continue
         if actor is None:
             actor = _ensure_actor(
@@ -1461,4 +1486,4 @@ def run_class_portfolios(
             notice = f"Saved for {chosen.first_name} {chosen.last_name}. Choose another student."
             query = ""
         elif result:
-            open_portfolio(result)
+            open_portfolio(result, actor, student_label)

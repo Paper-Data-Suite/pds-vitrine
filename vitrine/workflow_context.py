@@ -94,9 +94,21 @@ class VitrineWorkflowDependencies:
     development_fixture_mode: bool = False
 
     @property
+    def curation_gate_configured(self) -> bool:
+        """Availability only. Each operation still needs a fresh decision."""
+        return self.curation_authority_gate is not None and not isinstance(
+            self.curation_authority_gate, _UnresolvedCurationGate
+        )
+
+    @property
     def snapshot_gate_configured(self) -> bool:
         """The default unresolved gate cannot authorize a build."""
-        return not isinstance(self.snapshot_build_authority_gate, _UnresolvedSnapshotGate)
+        return snapshot_gate_available(self.snapshot_build_authority_gate)
+
+
+def snapshot_gate_available(gate: SnapshotBuildAuthorityGate) -> bool:
+    """Avoid creating a build plan when authorization is known to be unavailable."""
+    return gate is not None and not isinstance(gate, _UnresolvedSnapshotGate)
 
 
 

@@ -47,7 +47,7 @@ def test_class_actions(tmp_path, monkeypatch):
             output=out,
             clear_fn=lambda: None,
             actor=ACTOR,
-            open_portfolio=lambda _: None,
+            open_portfolio=lambda *_: None,
             reflection_gate=gate or StaticCurationAuthorityGate(),
         )
         assert not list(answers), out.getvalue()[-700:]

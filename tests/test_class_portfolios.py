@@ -57,7 +57,7 @@ def test_shared_setup(tmp_path, monkeypatch):
         output=output,
         clear_fn=lambda: None,
         actor=ACTOR,
-        open_portfolio=opened.append,
+        open_portfolio=lambda pid, actor, label: opened.append(pid),
     )
     portfolios = list_portfolios(workspace)
     assert len(portfolios) == 2
@@ -103,7 +103,7 @@ def test_stop_mid_class_preserves_completed_students(tmp_path, monkeypatch):
         output=output,
         clear_fn=lambda: None,
         actor=ACTOR,
-        open_portfolio=lambda _: None,
+        open_portfolio=lambda *_: None,
     )
     assert [p.title_snapshot for p in list_portfolios(workspace)] == ["Winter"]
     assert "Created this session across classes: 1" in output.getvalue()

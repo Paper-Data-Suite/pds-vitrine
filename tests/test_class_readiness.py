@@ -85,7 +85,7 @@ def test_dashboard(tmp_path, monkeypatch):
             output=out,
             clear_fn=lambda: None,
             actor=ACTOR,
-            open_portfolio=opened.append,
+            open_portfolio=lambda pid, actor, label: opened.append(pid),
         )
         assert not list(answers)
         return out.getvalue()
@@ -134,7 +134,7 @@ def test_attention_filter_keeps_numbering_and_refreshes(tmp_path, monkeypatch):
         output=out,
         clear_fn=lambda: None,
         actor=None,
-        open_portfolio=opened.append,
+        open_portfolio=lambda pid, actor, label: opened.append(pid),
     )
     assert opened == ["second"]
     assert (

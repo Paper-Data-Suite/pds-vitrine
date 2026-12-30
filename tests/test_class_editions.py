@@ -240,7 +240,7 @@ def _class_visit(tmp_path, monkeypatch):
             output=out,
             clear_fn=lambda: None,
             actor=TEACHER,
-            open_portfolio=lambda _: None,
+            open_portfolio=lambda *_: None,
             dependencies=providers,
         )
         assert not list(answers), out.getvalue()[-1100:]

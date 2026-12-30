@@ -66,3 +66,11 @@ Choose a number to open a single matched portfolio or resolve a setup question. 
 The list includes first editions and updates with one clear student format. Building keeps earlier editions. It does not print, send, or change which edition is marked current. Building requires configured permissions and the paper tools.
 
 If a batch stops, check the named student's saved work before trying again. For **Finish student copy from saved edition**, open the saved edition and choose **Create Student Portfolio Presentation** when available. Return to the class and press **E** again to see who still needs a build. Completed portfolios stay out of the batch.
+
+## Keep your place between classes
+
+Press **C** to choose another class. **Back** in the picker keeps the current list, search and setup. Choosing a different class clears the name search and the filter that hides students created this session. The readiness view and shared setup stay available.
+
+When several portfolios have the same title, check the name, ID, class and school year shown when you open one from this list. Your teacher identifier stays with this visit. It records who is working.
+
+Shared guidance, paper reflections and building editions require the relevant permissions. If the school connection for an action is unavailable, the class list explains why the option is missing. You can still review progress. Entering a teacher identifier cannot enable the missing action.
