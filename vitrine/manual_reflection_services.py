@@ -28,6 +28,7 @@ from vitrine.models import (
     PortfolioSubjectClassLink,
     ReflectionManualEntryProvenance,
 )
+from vitrine.reflection_authority import ReflectionScope
 
 _TYPED_ENTRY_MODE = "typed_by_authorized_adult"
 
@@ -72,6 +73,12 @@ def create_typed_reflection(
         context,
         recorded_by,
         "reflect",
+        reflection_scope=ReflectionScope(
+            action="record_typed",
+            prompt_id=prompt_id,
+            prompt_version=prompt_version,
+            subject_link_id=link.subject_link_id,
+        ),
         targets=targets,
         requirement_ids=(requirement.requirement_id,),
     )
@@ -178,6 +185,14 @@ def revise_typed_reflection(
         context,
         recorded_by,
         "reflect",
+        reflection_scope=ReflectionScope(
+            action="revise_typed",
+            prompt_id=prior.prompt_id,
+            prompt_version=prior.prompt_version,
+            subject_link_id=link.subject_link_id,
+            reflection_id=prior.reflection_id,
+            reflection_revision=prior.reflection_revision,
+        ),
         targets=prior.target_references,
         requirement_ids=(prior.reflection_requirement_id,),
     )

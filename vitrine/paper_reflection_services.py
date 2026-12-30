@@ -29,6 +29,7 @@ from vitrine.models import (
 )
 from vitrine.models.common import require_positive_int
 from vitrine.models.errors import VitrineModelValidationError
+from vitrine.reflection_authority import ReflectionScope
 
 
 def _page_count(value: int) -> int:
@@ -122,6 +123,13 @@ def prepare_reflection_issuance(
         context,
         issued_by,
         "reflect",
+        reflection_scope=ReflectionScope(
+            action="issue_paper",
+            prompt_id=prompt_id,
+            prompt_version=prompt_version,
+            subject_link_id=selected_link.subject_link_id,
+            page_count=count,
+        ),
         targets=targets,
         requirement_ids=(requirement.requirement_id,),
     )

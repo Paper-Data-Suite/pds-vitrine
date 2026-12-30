@@ -1,0 +1,55 @@
+# C12 · Who authorizes Vitrine actions?
+
+December 30, 2026 · Engineering audit against 46cd5ced8d6ef52aead1938cdb293ec808c3a1a3 and changes in this increment. This applies [ADR 0008](../decisions/0008-privacy-redaction-and-audience-controls.md) and [ADR 0010](../decisions/0010-teacher-evidence-dossiers.md). It does not activate a deployment or change the frozen dossier format.
+
+## Decision
+
+Vitrine owns enforcement for portfolio effects. A trusted deployment must authenticate the teacher and supply current school policy decisions. Producers retain control of their evidence. Core supplies roster, publication, withdrawal and integrity facts. A correct class link, verified file, local OS account, typed teacher ID or successful launch cannot grant classroom access. There is no need for a new Core authorization registry to implement the Vitrine provider boundary.
+
+A teacher should sign in through the trusted launch environment once, select classes, review changes and act. Recheck rights in the background for each student and effect. Never carry a decision from one student or class into another. If only one action is unavailable, keep independently permitted actions available. A teacher should see what was saved and where to resume. Keep provider diagnostics out of the class list.
+
+## Responsibility map
+
+| Effect | Enforcement point and decision owner | Gap before operational use |
+| --- | --- | --- |
+| List classes, open students, create portfolios | Core supplies exact roster facts. Vitrine resolves links and validates setup plans. | The current setup and class list are local workflows. Check metadata visibility before names, counts or existence are exposed and check creation rights separately before committing. |
+| Read a publication | Vitrine calls the deployment source-read gate in producer_reader_services before reading the manifest. Core verifies canonical identity and bytes. | Resolve the requesting principal from a trusted session. Current source-read input alone cannot establish principal, policy freshness or recipient. |
+| Inspect evidence | Vitrine checks the preview request. The producer or approved adapter enforces the requested representation independently. | Bind the exact artifact and purpose. Preview access does not permit retaining a copy. |
+| Select, annotate, issue or record reflections | Vitrine asks the curation provider for a decision on each mutation. | Check the actual action, student, class link, target and observed revision. A teacher recording text does not become its student author. |
+| Register local evidence | Vitrine storage calls the custody provider during preparation, publication and commit. | The synthetic adapter and Linux transition are test infrastructure. Bind the registration intent and revalidate the exact local source. Refuse producer-managed copies masquerading as local material. |
+| Freeze, assemble and seal | Vitrine owns composition and build checks. Producers retain byte access. | Existing build approval covers one attempt. Dossier policy still needs independent current checks at freeze, byte acquisition, seal and each output effect. |
+| Open, print, export, re-export or hand off | Vitrine must check school policy for the exact output, fields, representation and audience. The recipient system owns delivery evidence. | Local presentation creation and file verification do not record consent, disclosure or delivery. A reviewer grant cannot authorize a student or a class. |
+
+## Runtime changes and limits
+
+The transient curation request includes the observed workspace state revision on every service call. The existing reflect operation now carries a required reflection scope. Policy implementations must inspect that scope, refuse unknown actions and verify any supplied IDs against the same trusted workspace. Older gates that only inspect the operation are insufficient for deployment.
+
+| Action | Extra context beyond prompt ID and version |
+| --- | --- |
+| create_direct | Author and targets already on the parent request |
+| revise_direct | Prior reflection ID and revision |
+| record_typed | Exact subject link |
+| revise_typed | Exact subject link and prior reflection ID and revision |
+| issue_paper | Exact subject link and page count |
+| confirm_authorship | Exact subject link, issuance and ordered returned evidence IDs |
+| finalize_paper | Same evidence context plus the authorship confirmation ID |
+
+No response text or prompt body is added to the request. The scope identifies the action and references. It does not authenticate the caller, bind proposed text bytes, establish consent or prove a decision is current. Existing record schemas remain unchanged. A provider outage stops the affected curation or materialization operation. An earlier saved result can remain in place. Inspect durable state before retrying.
+
+Snapshot execution now compares the internal approval request with the original request, including actor, subject, portfolio, profile binding, series, request, plan and attempt. This comparison checks identity within one invocation. It cannot establish continued validity after expiry, revocation or a policy change.
+
+## Producer coordination
+
+The target versions in [the qualification script](../../scripts/qualify_current_producers.py) match the checked repository tag metadata. Historical reader audit records are separate from wheel qualification.
+
+- [Core 0.6.9](https://github.com/Paper-Data-Suite/pds-core/tree/v0.6.9) owns canonical publications and compatibility. [Core #257](https://github.com/Paper-Data-Suite/pds-core/issues/257) does not enable a producer's missing evidence-only reader.
+- [ScoreForm 0.14.0](https://github.com/Paper-Data-Suite/pds-scoreform/tree/v0.14.0) owns attempts. Keep summaries reference-only and never choose a best attempt implicitly.
+- [Quillan 0.11.1](https://github.com/Paper-Data-Suite/pds-quillan/tree/v0.11.1) owns original work and feedback. Require separate artifact decisions.
+- [Concord 0.3.4](https://github.com/Paper-Data-Suite/pds-concord/tree/v0.3.4) retains group attribution. Require coverage for all visible contributors. The current artifact request carries score and score-evidence link IDs. Wait for [Concord #189](https://github.com/Paper-Data-Suite/pds-concord/issues/189) and its distinct reader before accepting evidence-only items. Preserve the identity, evidence version and academic judgment distinctions in Concord #181–183. Never synthesize a score to fit the older request.
+
+## Next integration checks
+
+1. Supply a trusted principal and policy adapter at the existing workflow dependency boundary. Keep the default unresolved. Bind the authenticated principal, workspace, class and year, exact subject and resource revisions, purpose, audience and action to a time-limited decision with a policy revision and decision ID. Check revocation and scope immediately before each effect.
+2. Start with visibility and creation. Prove that losing class access removes names, counts and shortcuts, including after returning from Notes or class management. A typed identifier cannot recover access. Test repeated IDs in different classes, changed rosters, expiry, unavailable policy and scope changes between preview and commit.
+3. Test independent producer refusal, changed input bytes, partial saves and replay. Refuse a changed plan without silently dropping evidence. Preserve prior completed work. Require separate output decisions before institutional handoff.
+4. Qualify the installed providers on Windows with fictional data before any operational rollout. Keep [#119](https://github.com/Paper-Data-Suite/pds-vitrine/issues/119) and [#123](https://github.com/Paper-Data-Suite/pds-vitrine/issues/123) open through their release gates.

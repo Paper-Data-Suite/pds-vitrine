@@ -71,6 +71,7 @@ from vitrine.profile_state import (
     collect_profile_state_issues,
     project_profile_state,
 )
+from vitrine.reflection_authority import ReflectionScope
 from vitrine.selection_placement_guidance import (
     SelectionPlacementGuidanceError,
     profile_requirement_ids_for_sections,
@@ -188,6 +189,8 @@ class CurationAuthorityRequest:
     target_references: tuple[CurationTargetRef, ...] = ()
     profile_requirement_ids: tuple[str, ...] = ()
     candidate_condition_state: str | None = None
+    observed_state_revision: int | None = None
+    reflection_scope: ReflectionScope | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -212,6 +215,13 @@ class CurationAuthorityRequest:
                     self.profile_revision_number, "profile_revision_number"
                 ),
             )
+            if self.observed_state_revision is not None:
+                require_positive_int(self.observed_state_revision, "observed_state_revision")
+            if self.operation == "reflect":
+                if not isinstance(self.reflection_scope, ReflectionScope) or self.observed_state_revision is None:
+                    raise VitrineModelValidationError("Exact reflection scope required.")
+            elif self.reflection_scope is not None:
+                raise VitrineModelValidationError("Unexpected reflection scope.")
             if not isinstance(self.actor, ActorAttribution):
                 raise VitrineModelValidationError("actor must be ActorAttribution.")
             for name in ("candidate_id", "selection_id", "placement_id"):
@@ -485,6 +495,7 @@ def _authority(
     targets: tuple[CurationTargetRef, ...] = (),
     requirement_ids: tuple[str, ...] = (),
     candidate_condition_state: str | None = None,
+    reflection_scope: ReflectionScope | None = None,
 ) -> CurationAuthorityDecision:
     if not isinstance(actor, ActorAttribution):
         raise CurationWorkflowError(
@@ -506,8 +517,17 @@ def _authority(
         target_references=targets,
         profile_requirement_ids=requirement_ids,
         candidate_condition_state=candidate_condition_state,
+        observed_state_revision=context.state_revision,
+        reflection_scope=reflection_scope,
     )
-    decision = gate.authorize(request)
+    try:
+        decision = gate.authorize(request)
+    except Exception:
+        raise CurationWorkflowError(
+            "curation.authority_unresolved",
+            "Curation authority could not be established.",
+            stage="authority",
+        ) from None
     if not isinstance(decision, CurationAuthorityDecision):
         raise CurationWorkflowError(
             "curation.invalid_request",
@@ -520,7 +540,7 @@ def _authority(
             "Curation authority was denied.",
             stage="authority",
         )
-    if decision.outcome == "unresolved":
+    if decision.outcome != "allowed":
         raise CurationWorkflowError(
             "curation.authority_unresolved",
             "Curation authority could not be established.",
@@ -2682,6 +2702,11 @@ def create_reflection(
         context,
         author,
         "reflect",
+        reflection_scope=ReflectionScope(
+            action="create_direct",
+            prompt_id=prompt_id,
+            prompt_version=prompt_version,
+        ),
         targets=targets,
         requirement_ids=(requirement.requirement_id,),
     )
@@ -2743,6 +2768,13 @@ def revise_reflection(
         context,
         author,
         "reflect",
+        reflection_scope=ReflectionScope(
+            action="revise_direct",
+            prompt_id=prior.prompt_id if prompt_id is None else prompt_id,
+            prompt_version=prior.prompt_version if prompt_version is None else prompt_version,
+            reflection_id=prior.reflection_id,
+            reflection_revision=prior.reflection_revision,
+        ),
         targets=targets,
         requirement_ids=(prior.reflection_requirement_id,),
     )

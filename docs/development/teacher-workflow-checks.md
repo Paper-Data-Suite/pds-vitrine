@@ -47,3 +47,5 @@ After shared setup and teacher identification, each additional class takes two i
 The default CLI and Home use `default_workflow_dependencies()`. The Core classroom and Notes integrations do not authenticate a principal for Vitrine. A provider being configured only makes the action available. It never grants approval. Keep source reads, artifact previews, curation, builds and registration separate. Preserve each provider's live decision and never substitute a typed identifier, role, synthetic gate or confirmation phrase.
 
 Before operational use, connect a trusted authenticated provider and test denial, expiry, scope changes and interrupted effects against the exact resource. Keep the ADR 0010 registration and handoff decisions separate from the existing portfolio permissions. The current classroom tests do not qualify a v2 dossier workflow, institutional disclosure, producer compatibility or native deployment. Issues #119 and #123 remain release gates.
+
+See the [C12 authorization ownership audit](authorization-ownership.md) for action-specific checks and deployment prerequisites.

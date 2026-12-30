@@ -94,6 +94,13 @@ def test_prepare_reflection_issuance_freezes_exact_context_and_pages(
     }
     assert len(gate.requests) == 1
     assert gate.requests[0].actor == ACTOR
+    request = gate.requests[0]
+    assert request.observed_state_revision == result.state_revision - 1
+    scope = request.reflection_scope
+    assert scope and scope.action == "issue_paper"
+    assert scope.subject_link_id == issuance.subject_link_id
+    assert scope.page_count == 2 and scope.prompt_id == issuance.prompt_id
+    assert issuance.prompt_snapshot not in repr(request)
     assert gate.requests[0].profile_requirement_ids == (
         REFLECTION_REQUIREMENT_ID,
     )

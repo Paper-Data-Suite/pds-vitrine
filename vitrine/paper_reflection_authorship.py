@@ -33,6 +33,7 @@ from vitrine.models import (
 )
 from vitrine.models.common import identifier_tuple
 from vitrine.models.errors import VitrineModelValidationError
+from vitrine.reflection_authority import ReflectionScope
 
 _PAPER_CONTENT_FORMAT = "vitrine:returned_paper_evidence"
 
@@ -113,6 +114,14 @@ def confirm_returned_paper_authorship(
         context,
         confirmed_by,
         "reflect",
+        reflection_scope=ReflectionScope(
+            action="confirm_authorship",
+            prompt_id=issuance.prompt_id,
+            prompt_version=issuance.prompt_version,
+            subject_link_id=issuance.subject_link_id,
+            issuance_id=issuance.issuance_id,
+            evidence_ids=expected_evidence_ids,
+        ),
         targets=issuance.target_references,
         requirement_ids=(requirement.requirement_id,),
     )
@@ -229,6 +238,15 @@ def finalize_confirmed_paper_reflection(
         context,
         recorded_by,
         "reflect",
+        reflection_scope=ReflectionScope(
+            action="finalize_paper",
+            prompt_id=issuance.prompt_id,
+            prompt_version=issuance.prompt_version,
+            subject_link_id=issuance.subject_link_id,
+            issuance_id=issuance.issuance_id,
+            evidence_ids=confirmation.returned_paper_evidence_ids,
+            confirmation_id=confirmation.authorship_confirmation_id,
+        ),
         targets=issuance.target_references,
         requirement_ids=(requirement.requirement_id,),
     )

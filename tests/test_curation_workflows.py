@@ -428,6 +428,7 @@ def test_review_binds_exact_reflection_revision_and_does_not_follow_revision(tmp
     setup = build_curation_fixture_workspace(tmp_path)
     baseline = _direct_select(setup, setup.candidate("evidence_selected"), "baseline")
     later = _direct_select(setup, setup.candidate("evidence_approved"), "later_work")
+    gate = StaticCurationAuthorityGate()
     reflection_result = create_reflection(
         setup.workspace,
         portfolio_id=setup.portfolio_id,
@@ -447,7 +448,7 @@ def test_review_binds_exact_reflection_revision_and_does_not_follow_revision(tmp
         ),
         content="First reflection.",
         expected_state_revision=setup.state_revision,
-        authority_gate=StaticCurationAuthorityGate(),
+        authority_gate=gate,
         clock=fixed_clock,
         id_factory=setup.ids,
     )
@@ -485,12 +486,14 @@ def test_review_binds_exact_reflection_revision_and_does_not_follow_revision(tmp
         author=STUDENT_ACTOR,
         content="Revised reflection.",
         expected_state_revision=setup.state_revision,
-        authority_gate=StaticCurationAuthorityGate(),
+        authority_gate=gate,
         clock=fixed_clock,
     )
     reflection2 = next(
         item for item in revised.records if isinstance(item, PortfolioReflection)
     )
+    assert [r.reflection_scope.action for r in gate.requests] == ["create_direct", "revise_direct"]
+    assert gate.requests[-1].reflection_scope.reflection_id == reflection.reflection_id
     assert reflection2.reflection_revision == 2
     assert review.target_references[0].target_revision == 1
 

@@ -670,7 +670,14 @@ def _authorize(
         profile_binding_id=plan.profile_binding_id,
         actor=attempt.started_by,
     )
-    decision = gate.authorize(request)
+    try:
+        decision = gate.authorize(request)
+    except Exception:
+        raise SnapshotMaterializationError(
+            "snapshot.authority_unresolved",
+            "Snapshot build authority is unresolved.",
+            stage="authority",
+        ) from None
     if not isinstance(decision, SnapshotBuildAuthorityDecision):
         raise SnapshotMaterializationError(
             "snapshot.invalid_request",
@@ -683,7 +690,7 @@ def _authorize(
             "Snapshot build authority was denied.",
             stage="authority",
         )
-    if decision.outcome == "unresolved":
+    if decision.outcome != "allowed":
         raise SnapshotMaterializationError(
             "snapshot.authority_unresolved",
             "Snapshot build authority is unresolved.",

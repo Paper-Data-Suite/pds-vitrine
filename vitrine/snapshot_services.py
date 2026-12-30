@@ -293,12 +293,21 @@ class SnapshotSealResult:
 class _ApprovedAuthorityGate:
     """Internal gate that reuses one already-approved external build decision."""
 
-    def __init__(self, decision: SnapshotBuildAuthorityDecision) -> None:
+    def __init__(
+        self, request: SnapshotBuildAuthorityRequest, decision: SnapshotBuildAuthorityDecision
+    ) -> None:
+        self._request = request
         self._decision = decision
 
     def authorize(
         self, request: SnapshotBuildAuthorityRequest
     ) -> SnapshotBuildAuthorityDecision:
+        if request != self._request:
+            raise SnapshotMaterializationError(
+                "snapshot.authority_denied",
+                "Build authorization does not cover this attempt.",
+                stage="authority",
+            )
         return self._decision
 
 
@@ -1710,7 +1719,7 @@ def _external_build_authority(
     plan: SnapshotBuildPlan,
     attempt: SnapshotBuildAttempt,
     gate: SnapshotBuildAuthorityGate,
-) -> SnapshotBuildAuthorityDecision:
+) -> tuple[SnapshotBuildAuthorityRequest, SnapshotBuildAuthorityDecision]:
     request = SnapshotBuildAuthorityRequest(
         operation=SNAPSHOT_BUILD_OPERATION,
         snapshot_series_id=plan.snapshot_series_id,
@@ -1738,7 +1747,7 @@ def _external_build_authority(
             "Snapshot build-authority gate returned an invalid decision.",
             stage="authority",
         )
-    return decision
+    return request, decision
 
 
 def _failed_attempt_result(
@@ -1919,7 +1928,7 @@ def execute_snapshot_build_attempt(
         ) from error
 
     try:
-        decision = _external_build_authority(plan, attempt, authority_gate)
+        approved_request, decision = _external_build_authority(plan, attempt, authority_gate)
     except SnapshotMaterializationError as error:
         _persist_execution_failure(
             workspace_root,
@@ -1959,7 +1968,7 @@ def execute_snapshot_build_attempt(
             stage="authority",
         )
     assert decision.authority_reference is not None
-    internal_gate = _ApprovedAuthorityGate(decision)
+    internal_gate = _ApprovedAuthorityGate(approved_request, decision)
 
     prepared: list[SnapshotPreparedEntry] = []
     for entry in plan.entry_plans:

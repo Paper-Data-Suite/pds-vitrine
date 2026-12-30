@@ -74,6 +74,10 @@ def test_typed_fallback_separates_student_author_from_adult_recorder(
     assert provenance.entry_mode == "typed_by_authorized_adult"
     assert provenance.authority_reference == "fixture_curation_authority"
     assert gate.requests[-1].actor == ACTOR
+    scope = gate.requests[-1].reflection_scope
+    assert scope and scope.action == "record_typed"
+    assert scope.subject_link_id == provenance.subject_link_id
+    assert reflection.content not in repr(scope)
 
 
 def test_typed_fallback_rejects_student_as_recorder(tmp_path: Path) -> None:
@@ -132,6 +136,7 @@ def test_typed_revision_preserves_student_author_prompt_and_targets(
         item for item in created.records if isinstance(item, PortfolioReflection)
     )
 
+    gate = StaticCurationAuthorityGate()
     revised = revise_typed_reflection(
         setup.workspace,
         portfolio_id=setup.portfolio_id,
@@ -141,7 +146,7 @@ def test_typed_revision_preserves_student_author_prompt_and_targets(
         recorded_by=ACTOR,
         content="Revised student-provided text.",
         expected_state_revision=created.state_revision,
-        authority_gate=StaticCurationAuthorityGate(),
+        authority_gate=gate,
         clock=fixed_clock,
         id_factory=setup.ids,
     )
@@ -154,6 +159,9 @@ def test_typed_revision_preserves_student_author_prompt_and_targets(
         if isinstance(item, ReflectionManualEntryProvenance)
     )
 
+    scope = gate.requests[-1].reflection_scope
+    assert scope and scope.action == "revise_typed"
+    assert (scope.reflection_id, scope.reflection_revision) == (first.reflection_id, 1)
     assert second.reflection_revision == 2
     assert second.predecessor_reflection_revision == 1
     assert second.author == first.author

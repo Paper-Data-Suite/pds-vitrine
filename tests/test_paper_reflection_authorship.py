@@ -329,3 +329,56 @@ def test_finalization_exact_replay_returns_existing_without_state_mutation(
     assert second.state_revision == revision
     assert second.records == first.records
     assert load_current_state(setup.workspace).state_revision == revision
+
+
+def test_confirmation_permission_cannot_finalize(tmp_path):
+    setup, issue, evidence = _returned_paper(tmp_path, pages=2)
+    gate = StaticCurationAuthorityGate()
+    ids = tuple(item.returned_paper_evidence_id for item in evidence)
+    confirmed = confirm_returned_paper_authorship(
+        setup.workspace,
+        portfolio_id=setup.portfolio_id,
+        issuance_id=issue.issuance_id,
+        returned_paper_evidence_ids=ids,
+        confirmed_by=ACTOR,
+        expected_state_revision=load_current_state(setup.workspace).state_revision,
+        authority_gate=gate,
+        clock=fixed_clock,
+        id_factory=setup.ids,
+    )
+    scope = gate.requests[0].reflection_scope
+    assert scope.action == "confirm_authorship" and scope.evidence_ids == ids
+    assert (
+        scope.issuance_id == issue.issuance_id
+        and scope.subject_link_id == issue.subject_link_id
+    )
+    confirmation_id = confirmed.records[0].authorship_confirmation_id
+
+    class ConfirmOnly:
+        def authorize(self, request):
+            assert request.observed_state_revision == confirmed.state_revision
+            assert request.reflection_scope.confirmation_id == confirmation_id
+            assert request.reflection_scope.evidence_ids == ids
+            gate.outcome = (
+                "allowed"
+                if request.reflection_scope.action == "confirm_authorship"
+                else "denied"
+            )
+            return gate.authorize(request)
+
+    with pytest.raises(CurationWorkflowError) as failure:
+        finalize_confirmed_paper_reflection(
+            setup.workspace,
+            portfolio_id=setup.portfolio_id,
+            authorship_confirmation_id=confirmation_id,
+            recorded_by=ACTOR,
+            expected_state_revision=confirmed.state_revision,
+            authority_gate=ConfirmOnly(),
+            clock=fixed_clock,
+            id_factory=setup.ids,
+        )
+    assert failure.value.code == "curation.authority_denied"
+    assert gate.requests[-1].reflection_scope.action == "finalize_paper"
+    assert (
+        load_current_state(setup.workspace).state_revision == confirmed.state_revision
+    )
