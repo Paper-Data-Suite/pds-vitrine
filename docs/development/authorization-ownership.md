@@ -89,3 +89,19 @@ A trusted launcher supplies the authenticated TeacherSession to run_menu as teac
 4. Press C to switch classes. The same setup and title carry over when the setup remains available. S changes the setup or title for future preparation. M returns to the class list and Q quits.
 
 The provider must allow list_setup for each visible profile in the selected class and year. Setup visibility does not grant any write. Multiple matches require distinct labels, ready items, no active selection among them and permission to preview every choice. ALL and two choices for one student are refused. Conditional items, indistinguishable titles and unresolved student links still require individual attention outside this flow. No operating system sign-in, evidence import, placement or release is added.
+
+## C16 · Classroom performance and prompt counts
+
+After reviewing or saving, press 1–5 to go straight to the next action, C for classes, Q to quit or Enter to see the menu. The shortcut still checks the class and setup and asks for confirmation before any save. If the class becomes unavailable, the shortcut is discarded.
+
+The [development benchmark](../../tests/benchmark_teacher_workspace.py) creates two fictional 30-student classes with overlapping student identifiers. It seeds identities in one revision and installs a profile before timing. Each class gets a full review, cancellation, then a separate preparation and confirmed save. Run from the checkout with the development interpreter.
+
+| Command | Work measured |
+| --- | --- |
+| `python -m tests.benchmark_teacher_workspace` | Review 60, save one per class, use the menu |
+| `python -m tests.benchmark_teacher_workspace --shortcuts` | Same actions using direct keys |
+| `python -m tests.benchmark_teacher_workspace --shortcuts --full-save` | Review and save both complete classes |
+
+The single-profile setup lookup used 16 validated record loads at 7ef846d and now uses two. The first reads the choices with their revision. The second verifies the revision after the policy checks. No validated data is cached across teacher inputs. Missing records or a missing store marker under an existing current pointer fail closed. The measured prompt counts are 22 through the menu and 18 with shortcuts, including cancellation, confirmation and quit.
+
+Timing excludes identity seeding and final independent readback. Scripted input omits teacher thinking time. The benchmark reports each interval, total elapsed time and process CPU time. Compare timings on an idle machine with the same interpreter and filesystem. The default two saves provide no throughput guarantee for 60 independent commits or a workspace with a long history.

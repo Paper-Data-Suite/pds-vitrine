@@ -14,7 +14,7 @@ from vitrine.models import ActorAttribution
 from vitrine.portfolio_setup import (
     PortfolioSetupPlan,
     PortfolioSetupProfileChoice,
-    list_portfolio_setup_profiles,
+    setup_choices_with_revision,
 )
 from vitrine.profile_services import ProfileBindingContext
 from vitrine.subject_services import (
@@ -242,22 +242,22 @@ class TeacherSession:
         )
 
     def setups(self, course: str, year: str) -> tuple[PortfolioSetupProfileChoice, ...]:
-        if (course, year) not in self.classes():
+        profiles, revision = setup_choices_with_revision(self._root)
+        if (course, year) not in list_linkable_classes(self._root) or not self._allows(
+            course, year, "list_class", revision
+        ):
             return ()
-        revision = observe_state_revision(self._root)
         choices = tuple(
             profile
-            for purpose in ("improvement", "showcase")
-            for profile in list_portfolio_setup_profiles(
-                self._root, purpose_kind=purpose
-            )
+            for profile in profiles
             if self._decision(course, year, "list_setup", revision, profile=profile)
             is not None
         )
         return (
             choices
             if observe_state_revision(self._root) == revision
-            and (course, year) in self.classes()
+            and (course, year) in list_linkable_classes(self._root)
+            and self._allows(course, year, "list_class", revision)
             else ()
         )
 

@@ -83,6 +83,7 @@ from .paths import (
 )
 from .serialization import current_state_from_dict
 from .store import (
+    _load_current_pointer,
     _load_state_chain,
     _load_state_records,
     _parse,
@@ -129,6 +130,19 @@ def load_current_records_with_state(
         message="persisted state graph is invalid.",
     )
     return current, records
+
+
+def records_and_revision(root: str | Path) -> tuple[tuple[VitrineRecord, ...], int | None]:
+    """Read one validated snapshot. Only an absent current pointer means empty."""
+    try:
+        current, records = load_current_records_with_state(root)
+    except VitrineStorageNotFoundError:
+        try:
+            _load_current_pointer(root)
+        except VitrineStorageNotFoundError:
+            return (), None
+        raise
+    return records, current.state_revision
 
 
 def _commit_prevalidated_curation_batch(
@@ -257,6 +271,7 @@ __all__ = [
     "load_current_record_graph",
     "load_current_records",
     "load_current_records_with_state",
+    "records_and_revision",
     "load_current_state",
     "load_record_revision",
     "load_state_records",

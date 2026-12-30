@@ -48,10 +48,13 @@ def run_workspace(
         "4": "select_evidence",
         "5": "select_evidence",
     }
+    next_action = ""
     while True:
+        shortcut, next_action = next_action, ""
         try:
             classes = session.classes()
             if selected not in classes:
+                shortcut = ""
                 selected = None
                 screen("Home")
                 if not classes:
@@ -95,7 +98,7 @@ def run_workspace(
             say("4. Select evidence with one match")
             say("5. Choose between multiple matches")
             say("S. Change setup or title    C. Switch class    Q. Quit")
-            action = read("Choice: ").casefold()
+            action = shortcut or read("Choice: ").casefold()
             if action in ("c", "b"):
                 selected = None
                 continue
@@ -140,7 +143,13 @@ def run_workspace(
                     output=output,
                     clear_fn=clear_fn,
                 )
-            read("Enter to continue or M for classes: ")
+            follow = read(
+                "Enter for menu, 1–5 for next action, C for classes or Q to quit: "
+            ).casefold()
+            if follow == "c":
+                selected = None
+            elif follow in ("1", *actions):
+                next_action = follow
         except ReturnToMainMenu:
             selected = None
         except (QuitPDS, EOFError, KeyboardInterrupt):

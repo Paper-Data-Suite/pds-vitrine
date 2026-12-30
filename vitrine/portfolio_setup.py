@@ -21,6 +21,7 @@ from vitrine.models import (
     ClassQualifiedStudentRef,
     Portfolio,
     PortfolioProfileBinding,
+    PortfolioProfileRevision,
     PortfolioSubject,
     PortfolioSubjectClassLink,
     ProfileRevisionRef,
@@ -31,9 +32,7 @@ from vitrine.profile_services import (
     ProfileBindingContext,
     ProfileWorkflowError,
     get_portfolio_profile_binding,
-    get_profile_requirements,
     get_profile_revision,
-    list_bindable_profile_revisions,
     load_profile_state,
     validate_profile_applicability,
 )
@@ -307,13 +306,10 @@ def resolve_portfolio_setup_subject(
 
 
 def _profile_choice(
-    workspace_root: str | Path,
-    reference: ProfileRevisionRef,
+    revision: PortfolioProfileRevision, requirement_count: int
 ) -> PortfolioSetupProfileChoice:
-    revision = get_profile_revision(workspace_root, reference)
-    requirements = get_profile_requirements(workspace_root, reference)
     return PortfolioSetupProfileChoice(
-        reference=reference,
+        reference=revision.reference,
         label=revision.label,
         purpose_kind=revision.purpose_kind,
         profile_family_id=revision.profile_family_id,
@@ -326,7 +322,7 @@ def _profile_choice(
             )
             for item in sorted(revision.sections, key=lambda item: item.order)
         ),
-        requirement_count=len(requirements),
+        requirement_count=requirement_count,
         audience_classes=tuple(item.audience_class for item in revision.audience_rules),
         known_limitations=revision.known_limitations,
     )
@@ -343,11 +339,24 @@ def list_portfolio_setup_profiles(
             "profile_purpose_unsupported",
             "Create Portfolio for Student supports improvement or showcase.",
         )
-    revisions = list_bindable_profile_revisions(
-        workspace_root,
-        purpose_kind=purpose_kind,
+    choices, _ = setup_choices_with_revision(workspace_root)
+    return tuple(item for item in choices if item.purpose_kind == purpose_kind)
+
+
+def setup_choices_with_revision(
+    workspace_root: str | Path,
+) -> tuple[tuple[PortfolioSetupProfileChoice, ...], int | None]:
+    """Build both purpose lists from one validated profile projection."""
+    state, revision = load_profile_state(workspace_root)
+    choices = tuple(
+        _profile_choice(item, len(state.requirements_for(item.reference)))
+        for item in sorted(
+            state.revisions,
+            key=lambda p: (p.purpose_kind, p.portfolio_profile_id, p.profile_revision),
+        )
+        if item.purpose_kind in PORTFOLIO_SETUP_PURPOSES and state.is_bindable(item.reference)
     )
-    return tuple(_profile_choice(workspace_root, item.reference) for item in revisions)
+    return choices, revision
 
 
 def _effective_profile_context(

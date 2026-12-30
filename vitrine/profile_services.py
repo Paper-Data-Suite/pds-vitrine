@@ -35,10 +35,10 @@ from vitrine.profile_state import (
 from vitrine.storage import (
     VitrineStorageCommitResult,
     VitrineStorageConflictError,
-    VitrineStorageNotFoundError,
     commit_record_batch,
-    load_current_records,
-    load_current_state,
+)
+from vitrine.storage import (
+    records_and_revision as _records_and_revision,
 )
 
 Clock = Callable[[], datetime]
@@ -109,16 +109,6 @@ def _clock() -> datetime:
 
 def _id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex}"
-
-
-def _records_and_revision(
-    workspace_root: str | Path,
-) -> tuple[tuple[VitrineRecord, ...], int | None]:
-    try:
-        current = load_current_state(workspace_root)
-    except VitrineStorageNotFoundError:
-        return (), None
-    return load_current_records(workspace_root), current.state_revision
 
 
 def observe_profile_state_revision(workspace_root: str | Path) -> int | None:
