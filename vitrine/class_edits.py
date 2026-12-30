@@ -7,11 +7,18 @@ from hashlib import sha256
 from pathlib import Path
 from typing import TextIO
 
+from vitrine.class_batch import Batch, ReviewChanged, interrupted_message, same_roster
 from vitrine.class_reflections import select
 from vitrine.curation_services import (
     CurationAuthorityDecision,
     CurationAuthorityRequest,
     CurationWorkflowError,
+    _authority,
+    _clock,
+    _id,
+    _portfolio_context,
+    _validate_targets,
+    _validated_projections,
     create_annotation,
     revise_annotation,
     select_candidate_directly,
@@ -23,6 +30,7 @@ from vitrine.menu_types import ClearFunction, InputFunction
 from vitrine.models import (
     ActorAttribution,
     ClassQualifiedStudentRef,
+    CurationAnnotation,
     CurationTargetRef,
     Portfolio,
     PortfolioCandidate,
@@ -32,7 +40,11 @@ from vitrine.portfolio_setup import (
     list_portfolio_setup_profiles,
 )
 from vitrine.profile_state import project_profile_state
-from vitrine.storage import VitrineStorageError, load_current_records_with_state
+from vitrine.storage import (
+    VitrineStorageError,
+    VitrineStoragePartialSuccessError,
+    load_current_records_with_state,
+)
 from vitrine.subject_services import (
     list_linkable_classes,
     list_roster_students,
@@ -103,6 +115,7 @@ def review_edits(
     shared: dict[tuple[PortfolioSetupProfileChoice, str], str],
     *,
     alternatives: bool = False,
+    batch: Batch | None = None,
     input_fn: InputFunction,
     output: TextIO,
     clear_fn: ClearFunction,
@@ -321,6 +334,8 @@ def review_edits(
     def review() -> None:
         if not current(changes):
             raise _Changed
+        if batch is not None and not evidence:
+            say("These changes will be saved together for the selected students.")
         say(f"{course} · {year} · {profile.label} · {section.label}")
         if old:
             say(f"Replace only this text — {old}")
@@ -342,6 +357,90 @@ def review_edits(
             return
     except _Changed:
         say(stop)
+        return
+    if batch is not None and not evidence:
+        try:
+            checked_profiles, checked_curation = _validated_projections(records)
+            contexts = []
+            additions = []
+            for edit, _ in changes:
+                ctx = _portfolio_context(
+                    records,
+                    revision,
+                    checked_profiles,
+                    checked_curation,
+                    edit.portfolio,
+                )
+                _validate_targets(ctx, targets)
+                contexts.append((ctx, edit))
+                if edit.annotation:
+                    heads = checked_curation.annotation_heads(edit.annotation)
+                    if (
+                        len(heads) != 1
+                        or heads[0].annotation_revision != edit.prior_revision
+                        or heads[0].author != actor
+                        or heads[0].content != old
+                    ):
+                        raise ReviewChanged
+                    prior_note = heads[0]
+                    note = replace(
+                        prior_note,
+                        annotation_revision=prior_note.annotation_revision + 1,
+                        predecessor_annotation_revision=prior_note.annotation_revision,
+                        content=content,
+                        created_at=_clock(),
+                    )
+                else:
+                    note = CurationAnnotation(
+                        annotation_id=_id("annotation"),
+                        annotation_revision=1,
+                        portfolio_id=edit.portfolio,
+                        portfolio_subject_id=edit.subject,
+                        profile_binding_id=edit.binding,
+                        profile_revision=profile.reference,
+                        purpose="curator_context",
+                        target_scope="section",
+                        target_references=targets,
+                        author=actor,
+                        created_at=_clock(),
+                        language="en",
+                        content_format="plain_text",
+                        content=content,
+                    )
+                additions.append(note)
+            _validated_projections((*records, *additions))
+
+            def allowed() -> bool:
+                if not current(changes):
+                    return False
+                for context, item in contexts:
+                    _authority(
+                        _Gate(item, actor, revision, check),
+                        context,
+                        actor,
+                        "annotate",
+                        targets=targets,
+                    )
+                return True
+
+            batch.save(
+                root,
+                state,
+                tuple(additions),
+                allowed,
+                lambda: same_roster(root, course, year, rows),
+            )
+        except (ReviewChanged, CurationWorkflowError):
+            say(
+                "Nothing saved for this class. Check access and the class list, then review again."
+            )
+        except VitrineStoragePartialSuccessError as error:
+            say(interrupted_message(error))
+        except (ValueError, RuntimeError, OSError, VitrineStorageError):
+            say("Save could not be verified. Check this class before retrying.")
+        else:
+            shared[key] = content
+            say(f"{len(changes)} saved · 0 still to check")
         return
     saved = 0
     for edit, _ in changes:

@@ -37,6 +37,7 @@ from vitrine.profile_services import (
     validate_profile_applicability,
 )
 from vitrine.profile_state import (
+    PortfolioProfileState,
     collect_profile_state_issues,
     project_profile_state,
 )
@@ -348,15 +349,19 @@ def setup_choices_with_revision(
 ) -> tuple[tuple[PortfolioSetupProfileChoice, ...], int | None]:
     """Build both purpose lists from one validated profile projection."""
     state, revision = load_profile_state(workspace_root)
-    choices = tuple(
+    return _choices(state), revision
+
+
+def _choices(state: PortfolioProfileState) -> tuple[PortfolioSetupProfileChoice, ...]:
+    return tuple(
         _profile_choice(item, len(state.requirements_for(item.reference)))
         for item in sorted(
             state.revisions,
             key=lambda p: (p.purpose_kind, p.portfolio_profile_id, p.profile_revision),
         )
-        if item.purpose_kind in PORTFOLIO_SETUP_PURPOSES and state.is_bindable(item.reference)
+        if item.purpose_kind in PORTFOLIO_SETUP_PURPOSES
+        and state.is_bindable(item.reference)
     )
-    return choices, revision
 
 
 def _effective_profile_context(
@@ -474,6 +479,20 @@ def plan_create_portfolio_for_student(
         workspace_root,
         request.student_reference,
     )
+    profiles, _ = load_profile_state(workspace_root)
+    return _assemble_plan(
+        workspace_root, request, observed, resolution, profiles, id_factory
+    )
+
+
+def _assemble_plan(
+    workspace_root: str | Path,
+    request: CreatePortfolioForStudentRequest,
+    observed: int | None,
+    resolution: PortfolioSetupSubjectResolution,
+    profiles: PortfolioProfileState,
+    id_factory: SetupIdFactory = _id,
+) -> PortfolioSetupPlan:
     blockers: list[str] = []
     if resolution.roster_status != "resolvable" or resolution.student is None:
         blockers.append("student_reference_unavailable")
@@ -542,9 +561,8 @@ def plan_create_portfolio_for_student(
     ):
         links = (*links, _proposed_link(plan_ids, resolution.student))
 
-    profile_choices = list_portfolio_setup_profiles(
-        workspace_root,
-        purpose_kind=request.purpose_kind,
+    profile_choices = tuple(
+        p for p in _choices(profiles) if p.purpose_kind == request.purpose_kind
     )
     selected_profile: PortfolioSetupProfileChoice | None = None
     effective_context = _effective_profile_context(
@@ -556,16 +574,9 @@ def plan_create_portfolio_for_student(
             "profile_choice_required" if profile_choices else "profile_unavailable"
         )
     else:
-        try:
-            revision = get_profile_revision(
-                workspace_root,
-                request.profile_revision,
-            )
-        except ProfileWorkflowError as error:
-            if error.code == "profile_revision_not_found":
-                blockers.append("profile_revision_not_found")
-            else:
-                raise
+        revision = profiles.revision(request.profile_revision)
+        if revision is None:
+            blockers.append("profile_revision_not_found")
         else:
             if revision.purpose_kind != request.purpose_kind:
                 blockers.append("profile_purpose_mismatch")

@@ -191,6 +191,15 @@ def commit_record_batch(
             combined = (*load_state_records(root, expected_state_revision), *candidates)
         except VitrineStorageNotFoundError:
             combined = candidates
+    _validate_workflow_records(combined)
+    return _commit_record_batch(
+        root,
+        candidates,
+        expected_state_revision=expected_state_revision,
+    )
+
+
+def _validate_workflow_records(combined: tuple[VitrineRecord, ...]) -> None:
     candidate_issues = collect_candidate_state_issues(
         project_candidate_state(combined)
     )
@@ -210,11 +219,6 @@ def commit_record_batch(
         raise VitrineStorageValidationError(
             f"snapshot state is invalid ({snapshot_issues[0].code})."
         )
-    return _commit_record_batch(
-        root,
-        candidates,
-        expected_state_revision=expected_state_revision,
-    )
 
 
 __all__ = [

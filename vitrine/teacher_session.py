@@ -7,6 +7,7 @@ from time import time
 from typing import TextIO
 from uuid import uuid4
 
+from vitrine.class_batch import Batch
 from vitrine.class_edits import Edit, review_edits
 from vitrine.class_updates import update_class
 from vitrine.menu_types import ClearFunction, InputFunction
@@ -107,6 +108,7 @@ class TeacherSession:
         plan: PortfolioSetupPlan | None = None,
         edit: Edit | None = None,
         profile: PortfolioSetupProfileChoice | None = None,
+        window: list[tuple[int, int]] | None = None,
     ) -> str | None:
         login = self._login
         try:
@@ -157,6 +159,8 @@ class TeacherSession:
             ):
                 return None
             self._used.add(answer.decision_id)
+            if window is not None:
+                window.append((answer.starts, min(login.expires, answer.expires)))
             return (
                 answer.decision_id
                 if answer.starts <= self._clock() < min(login.expires, answer.expires)
@@ -164,6 +168,18 @@ class TeacherSession:
             )
         except Exception:
             return None
+
+    def _batch(self, window: list[tuple[int, int]]) -> Batch:
+        def valid() -> bool:
+            try:
+                if self._current() != self._login or not window:
+                    return False
+                now = self._clock()
+                return all(start <= now < end for start, end in window)
+            except Exception:
+                return False
+
+        return Batch(window.clear, valid)
 
     def classes(self) -> tuple[tuple[str, str], ...]:
         revision = observe_state_revision(self._root)
@@ -179,6 +195,7 @@ class TeacherSession:
         year: str,
         setup: tuple[PortfolioSetupProfileChoice, str],
         *,
+        together: bool = False,
         input_fn: InputFunction,
         output: TextIO,
         clear_fn: ClearFunction,
@@ -194,12 +211,17 @@ class TeacherSession:
 
         def visible(revision: int | None) -> bool:
             return (
-                self._allows(course, year, "review_class_setup", revision, ids)
+                self._decision(
+                    course, year, "review_class_setup", revision, ids, window=window
+                )
+                is not None
                 and observe_state_revision(root) == revision
                 and (course, year) in list_linkable_classes(root)
                 and list_roster_students(root, class_id=course, school_year=year)
                 == rows
             )
+
+        window: list[tuple[int, int]] = []
 
         def authorize(plan: PortfolioSetupPlan) -> bool:
             ref = plan.request.student_reference
@@ -207,14 +229,16 @@ class TeacherSession:
                 ref.class_id == course
                 and ref.school_year == year
                 and ref.student_id in ids
-                and self._allows(
+                and self._decision(
                     course,
                     year,
                     "create_portfolio",
                     plan.observed_state_revision,
                     (ref.student_id,),
                     plan,
+                    window=window,
                 )
+                is not None
             )
 
         actor = ActorAttribution(
@@ -239,6 +263,7 @@ class TeacherSession:
             previous="",
             visible=visible,
             authorize=authorize,
+            batch=self._batch(window) if together else None,
         )
 
     def setups(self, course: str, year: str) -> tuple[PortfolioSetupProfileChoice, ...]:
@@ -269,6 +294,7 @@ class TeacherSession:
         operation: str,
         *,
         alternatives: bool = False,
+        together: bool = False,
         input_fn: InputFunction,
         output: TextIO,
         clear_fn: ClearFunction,
@@ -286,11 +312,20 @@ class TeacherSession:
             )
             return
 
+        window: list[tuple[int, int]] = []
+
         def check(
             action: str, revision: int, students: tuple[str, ...], edit: Edit | None
         ) -> str | None:
             return self._decision(
-                course, year, action, revision, students, edit=edit, profile=profile
+                course,
+                year,
+                action,
+                revision,
+                students,
+                edit=edit,
+                profile=profile,
+                window=window,
             )
 
         actor = ActorAttribution(
@@ -309,6 +344,7 @@ class TeacherSession:
             check,
             self._shared,
             alternatives=alternatives,
+            batch=self._batch(window) if together else None,
             input_fn=input_fn,
             output=output,
             clear_fn=clear_fn,

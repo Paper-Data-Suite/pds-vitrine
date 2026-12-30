@@ -7,6 +7,13 @@ from typing import TextIO
 
 from pds_core.rosters import StudentRecord
 
+from vitrine.class_batch import (
+    Batch,
+    ReviewChanged,
+    interrupted_message,
+    prepare_class,
+    same_roster,
+)
 from vitrine.class_reflections import select
 from vitrine.curation_services import (
     CurationAuthorityGate,
@@ -33,7 +40,11 @@ from vitrine.portfolio_setup import (
 )
 from vitrine.profile_services import ProfileBindingContext
 from vitrine.profile_state import project_profile_state
-from vitrine.storage import VitrineStorageError, load_current_records_with_state
+from vitrine.storage import (
+    VitrineStorageError,
+    VitrineStoragePartialSuccessError,
+    load_current_records_with_state,
+)
 from vitrine.subject_services import list_linkable_classes, list_roster_students
 
 
@@ -52,6 +63,7 @@ def update_class(
     clear_fn: ClearFunction,
     done: dict[tuple[str, str, str], str],
     previous: str,
+    batch: Batch | None = None,
     visible: Callable[[int | None], bool] | None = None,
     authorize: Callable[[PortfolioSetupPlan], bool] | None = None,
 ) -> str:
@@ -180,6 +192,8 @@ def update_class(
     def review() -> None:
         if visible is not None and not visible(revision):
             raise AccessChanged
+        if batch is not None:
+            say("These changes will be saved together for the selected students.")
         say(f"{course} · {year} · {len(chosen)} students")
         say(detail)
         if context is not None:
@@ -210,6 +224,62 @@ def update_class(
             return previous
     except AccessChanged:
         say("Access changed. Reopen your class to try again.")
+        return previous
+    if (
+        batch is not None
+        and context is not None
+        and authorize is not None
+        and visible is not None
+    ):
+        try:
+            plans, additions = prepare_class(
+                root,
+                state,
+                records,
+                actor,
+                tuple(
+                    (
+                        row,
+                        subject,
+                        CreatePortfolioForStudentRequest(
+                            student_reference=ref,
+                            purpose_kind=profile.purpose_kind,
+                            profile_revision=profile.reference,
+                            profile_context=context,
+                            title_snapshot=title or None,
+                        ),
+                    )
+                    for row, ref, subject, _, _ in chosen
+                ),
+            )
+
+            def allowed() -> bool:
+                return visible(revision) and all(
+                    plan.selected_profile == profile and authorize(plan)
+                    for plan in plans
+                )
+
+            batch.save(
+                root,
+                state,
+                additions,
+                allowed,
+                lambda: same_roster(root, course, year, rows),
+            )
+        except ReviewChanged:
+            say(
+                "Nothing saved for this class. Check access and the class list, then review again."
+            )
+        except VitrineStoragePartialSuccessError as error:
+            say(interrupted_message(error))
+        except (ValueError, RuntimeError, OSError, VitrineStorageError):
+            say("Save could not be verified. Check this class before retrying.")
+        else:
+            for plan in plans:
+                done[course, year, plan.request.student_reference.student_id] = (
+                    plan.proposed_ids.portfolio_id
+                )
+            say(f"{len(plans)} saved · 0 still to check")
         return previous
     saved = 0
     for row, ref, subject, pid, label in chosen:

@@ -6,7 +6,7 @@ import hashlib
 import os
 import tempfile
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
@@ -1080,6 +1080,7 @@ def _commit_record_batch(
     records: Iterable[VitrineRecord],
     *,
     registration: Registration | None,
+    before_write: Callable[[str, tuple[VitrineRecord, ...]], None] | None = None,
     expected_state_revision: int | None,
 ) -> VitrineStorageCommitResult:
     candidates = tuple(records)
@@ -1203,6 +1204,11 @@ def _commit_record_batch(
             all_records[key] = record
 
         candidate_graph = _validate_candidate_records(all_records.values())
+
+        if before_write is not None:
+            if current_digest is None or len(new_records) != len(candidate_map):
+                raise VitrineStorageConflictError("Class changes need a fresh review.")
+            before_write(current_digest, tuple(all_records.values()))
 
         if registration is not None:
             if not new_records or len(new_records) != len(candidate_map):
