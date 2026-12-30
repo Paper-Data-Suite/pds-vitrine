@@ -45,3 +45,14 @@ With a setup selected, press **G**, choose a section and enter general guidance,
 This adds a separate note to each matching portfolio. The shared title is only for creation. Check the actual portfolio titles in the preview. Previously entered guidance and individual edits stay in place. Nothing is sent to students. To add a correction, write a new note that explains what changed.
 
 Use **/reuse** at the guidance prompt to repeat the last saved text during this visit. Press **X** to clear the setup and guidance. If saving stops, check the last student before continuing. Running the preview again skips existing portfolios and identical guidance already recorded in that section.
+
+## Find portfolios that need attention
+
+Press **D** in the class list. The count covers the current group, including any search or session filter. Press **T** to hide completed portfolios, or press it again to bring them back. Press **C** to check another class.
+
+- **Missing evidence** lists required sections that still need work. **Place selected work** means you have already picked work that needs a section.
+- **Awaiting reflection** means a required reflection is missing. Use **P** to review paper options for the visible students.
+- **Review requirements** means a teacher needs to check a condition. **Check student link** and **Choose portfolio** require an individual decision.
+- **Ready to build** means you can make the first edition. **Ready to update** means an earlier edition exists and you can make a newer one. **Complete** means a finished edition matches the current work. It does not confirm delivery to a student.
+
+Choose a number to open a single matched portfolio or resolve a setup question. The list refreshes when you return. Press **D** again for the ordinary list. Checking progress alone saves and sends nothing.

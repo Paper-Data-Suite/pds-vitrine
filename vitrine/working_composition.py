@@ -1108,6 +1108,15 @@ def prepare_working_composition(
         expected_state_revision=current.state_revision,
     )
     state = project_curation_state(records)
+    return _summarize_working(workspace_root, state, derivation, composition_note)
+
+
+def _summarize_working(
+    workspace_root: str | Path,
+    state: CurationState,
+    derivation: WorkingCompositionDerivation,
+    composition_note: str | None = None,
+) -> WorkingCompositionPreparation:
     profile = _exact_profile(state, derivation)
     sections = _section_summaries(state, profile, derivation)
     selections = _selection_summaries(state, profile, derivation)

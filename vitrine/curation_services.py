@@ -66,7 +66,11 @@ from vitrine.models.common import (
     require_text,
 )
 from vitrine.models.errors import VitrineModelValidationError
-from vitrine.profile_state import collect_profile_state_issues, project_profile_state
+from vitrine.profile_state import (
+    PortfolioProfileState,
+    collect_profile_state_issues,
+    project_profile_state,
+)
 from vitrine.selection_placement_guidance import (
     SelectionPlacementGuidanceError,
     profile_requirement_ids_for_sections,
@@ -396,6 +400,13 @@ def _load_context(
             "Vitrine state changed before curation began.",
             stage="context",
         )
+    profiles, curation = _validated_projections(records)
+    return _portfolio_context(records, current.state_revision, profiles, curation, portfolio_id)
+
+
+def _validated_projections(
+    records: tuple[VitrineRecord, ...],
+) -> tuple[PortfolioProfileState, CurationState]:
     profile_state = project_profile_state(records)
     if collect_profile_state_issues(profile_state):
         raise CurationWorkflowError(
@@ -410,6 +421,16 @@ def _load_context(
             "Canonical curation state is invalid.",
             stage="context",
         )
+    return profile_state, curation
+
+
+def _portfolio_context(
+    records: tuple[VitrineRecord, ...],
+    revision: int,
+    profile_state: PortfolioProfileState,
+    curation: CurationState,
+    portfolio_id: str,
+) -> _Context:
     portfolio = next(
         (item for item in profile_state.portfolios if item.portfolio_id == portfolio_id),
         None,
@@ -443,7 +464,7 @@ def _load_context(
         )
     return _Context(
         records=records,
-        state_revision=current.state_revision,
+        state_revision=revision,
         portfolio=portfolio,
         binding=binding,
         profile=profile,

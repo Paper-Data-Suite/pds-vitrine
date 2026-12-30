@@ -11,6 +11,7 @@ from pds_core.menu_navigation import NavigationChoice, parse_navigation_choice
 from pds_core.rosters import StudentRecord
 
 from vitrine import teacher_handoff
+from vitrine.class_readiness import Readiness, readiness
 from vitrine.class_reflections import run_reflections
 from vitrine.class_updates import update_class
 from vitrine.curation_services import CurationAuthorityGate
@@ -33,6 +34,7 @@ from vitrine.profile_services import (
     get_portfolio_profile_binding,
     get_profile_revision,
 )
+from vitrine.storage import load_current_state
 from vitrine.storage.errors import VitrineStorageError
 from vitrine.subject_services import (
     IdentityDecisionContext,
@@ -1162,6 +1164,8 @@ def run_class_portfolios(
     done: dict[tuple[str, str, str], str] = {}
     last_prompt = ""
     guidance = ""
+    dashboard = False
+    attention_only = False
     created_count = 0
     remaining_only = False
     query = ""
@@ -1185,7 +1189,24 @@ def run_class_portfolios(
                 for student in rows
                 if (class_id, year, student.student_id) not in done
             ]
-        teacher_handoff.begin_screen(output, clear_fn, "Class portfolios")
+        checks: dict[str, Readiness] = {}
+        revision = None
+        summary = ""
+        if dashboard:
+            try:
+                revision, checks = readiness(root, class_id, year, tuple(roster))
+                complete = sum(checks[s.student_id].complete for s in rows)
+                summary = f"Current group: {complete} complete · {len(rows) - complete} need attention"
+                if attention_only:
+                    rows = [s for s in rows if not checks[s.student_id].complete]
+            except (OSError, VitrineStorageError, RuntimeError, ValueError):
+                summary = (
+                    "Could not check progress. Press D to return to the class list."
+                )
+                rows = []
+        teacher_handoff.begin_screen(
+            output, clear_fn, "Class readiness" if dashboard else "Class portfolios"
+        )
         _write(
             output,
             f"{class_id} · {year} · {len(roster)} students",
@@ -1193,6 +1214,17 @@ def run_class_portfolios(
             notice,
         )
         notice = ""
+        if dashboard:
+            _write(
+                output,
+                summary,
+                "D. Return to class list",
+                "T. Include completed portfolios"
+                if attention_only
+                else "T. Show only students needing attention",
+            )
+        else:
+            _write(output, "D. Check class readiness")
         if shared:
             _write(output, "A. Create missing portfolios   X. Stop reusing this setup")
             if reflection_gate is not None:
@@ -1202,7 +1234,9 @@ def run_class_portfolios(
             )
         if query:
             _write(output, "Filtered list · F then Enter shows everyone")
-        if not rows:
+        if attention_only and not rows and checks:
+            _write(output, "No outstanding students in this view. Press T to include completed portfolios.")
+        elif not rows and (not dashboard or revision is not None):
             _write(
                 output, "No students in this view. Clear the search or show everyone."
             )
@@ -1218,6 +1252,8 @@ def run_class_portfolios(
                 or student.first_name
             )
             mark = " · Created" if (class_id, year, student.student_id) in done else ""
+            if dashboard:
+                mark = f" · {checks[student.student_id].action}"
             _write(
                 output,
                 f"{number}. {student.last_name}, {label} (ID {student.student_id}){mark}",
@@ -1241,6 +1277,13 @@ def run_class_portfolios(
         )
         if not raw or _navigation(raw) is not None:
             return
+        if raw.casefold() == "d":
+            dashboard = not dashboard
+            attention_only = False
+            continue
+        if dashboard and raw.casefold() == "t":
+            attention_only = not attention_only
+            continue
         if raw.casefold() == "c":
             selected = _choose_class(
                 root, input_fn=input_fn, output=output, clear_fn=clear_fn
@@ -1344,6 +1387,16 @@ def run_class_portfolios(
         fresh = list_roster_students(root, class_id=class_id, school_year=year)
         if [s for s in fresh if s.student_id == chosen.student_id] != [chosen]:
             notice = "The class list changed. Check the student and select again."
+            continue
+        if dashboard and checks[chosen.student_id].portfolio_id:
+            try:
+                if (class_id, year) not in list_linkable_classes(root) or load_current_state(root).state_revision != revision:
+                    notice = "Portfolios changed. Check the refreshed list and select again."
+                    continue
+            except (VitrineStorageError, OSError, RuntimeError, ValueError):
+                notice = "Could not confirm the portfolio. Check the class again."
+                continue
+            open_portfolio(checks[chosen.student_id].portfolio_id)
             continue
         if actor is None:
             actor = _ensure_actor(
