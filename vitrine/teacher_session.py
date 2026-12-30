@@ -7,6 +7,7 @@ from time import time
 from typing import TextIO
 from uuid import uuid4
 
+from vitrine.class_edits import Edit, review_edits
 from vitrine.class_updates import update_class
 from vitrine.menu_types import ClearFunction, InputFunction
 from vitrine.models import ActorAttribution
@@ -40,6 +41,8 @@ class Request:
     audience: tuple[str, ...]
     students: tuple[str, ...]
     plan: PortfolioSetupPlan | None
+    edit: Edit | None = None
+    profile: PortfolioSetupProfileChoice | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,7 @@ class TeacherSession:
         self._current = current
         self._decide = decide
         self._clock = clock
+        self._shared: dict[tuple[PortfolioSetupProfileChoice, str], str] = {}
         self._used: set[str] = set()
         try:
             self._login = current()
@@ -85,6 +89,21 @@ class TeacherSession:
         students: tuple[str, ...] = (),
         plan: PortfolioSetupPlan | None = None,
     ) -> bool:
+        return (
+            self._decision(course, year, action, revision, students, plan) is not None
+        )
+
+    def _decision(
+        self,
+        course: str,
+        year: str,
+        action: str,
+        revision: int | None,
+        students: tuple[str, ...] = (),
+        plan: PortfolioSetupPlan | None = None,
+        edit: Edit | None = None,
+        profile: PortfolioSetupProfileChoice | None = None,
+    ) -> str | None:
         login = self._login
         try:
             if (
@@ -99,7 +118,7 @@ class TeacherSession:
                 or self._current() != login
                 or not self._clock() < login.expires
             ):
-                return False
+                return None
             request = Request(
                 login,
                 uuid4().hex,
@@ -108,12 +127,18 @@ class TeacherSession:
                 year,
                 action,
                 revision,
-                plan.request.purpose_kind if plan else "portfolio_setup",
+                plan.request.purpose_kind
+                if plan
+                else profile.purpose_kind
+                if profile
+                else "portfolio_setup",
                 tuple(plan.selected_profile.audience_classes)
                 if plan and plan.selected_profile
                 else ("teacher",),
                 students,
                 plan,
+                edit,
+                profile,
             )
             answer = self._decide(request)
             if (
@@ -126,11 +151,15 @@ class TeacherSession:
                 or type(answer.expires) is not int
                 or self._current() != login
             ):
-                return False
+                return None
             self._used.add(answer.decision_id)
-            return answer.starts <= self._clock() < min(login.expires, answer.expires)
+            return (
+                answer.decision_id
+                if answer.starts <= self._clock() < min(login.expires, answer.expires)
+                else None
+            )
         except Exception:
-            return False
+            return None
 
     def classes(self) -> tuple[tuple[str, str], ...]:
         revision = observe_state_revision(self._root)
@@ -206,4 +235,54 @@ class TeacherSession:
             previous="",
             visible=visible,
             authorize=authorize,
+        )
+
+    def edit_class(
+        self,
+        course: str,
+        year: str,
+        profile: PortfolioSetupProfileChoice,
+        operation: str,
+        *,
+        input_fn: InputFunction,
+        output: TextIO,
+        clear_fn: ClearFunction,
+    ) -> None:
+        login = self._login
+        if (
+            operation not in ("add_guidance", "edit_guidance", "select_evidence")
+            or login is None
+            or (course, year) not in self.classes()
+        ):
+            print(
+                "Access could not be confirmed. Reopen your class to try again.",
+                file=output,
+            )
+            return
+
+        def check(
+            action: str, revision: int, students: tuple[str, ...], edit: Edit | None
+        ) -> str | None:
+            return self._decision(
+                course, year, action, revision, students, edit=edit, profile=profile
+            )
+
+        actor = ActorAttribution(
+            actor_kind="authorized_adult",
+            actor_id=login.principal,
+            owning_system="local",
+            role_snapshot="teacher",
+        )
+        review_edits(
+            self._root,
+            course,
+            year,
+            profile,
+            operation,
+            actor,
+            check,
+            self._shared,
+            input_fn=input_fn,
+            output=output,
+            clear_fn=clear_fn,
         )

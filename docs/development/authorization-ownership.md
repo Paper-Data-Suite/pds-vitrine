@@ -66,3 +66,15 @@ The launcher must authenticate the teacher independently and provide a unique se
 - Use one sequential workflow per session. Decision checks precede service calls. They do not guarantee atomic revocation during a write or remove text already displayed.
 
 This is an opt-in integration path tested with fictional providers. No Windows identity provider, policy provisioning, production menu routing or protection for other entry points is supplied here. Keep legacy entry points out of a managed launch until enforcement extends to them. Guidance, evidence and distribution require separate decisions.
+
+## C14 · Shared guidance and evidence selection
+
+The opt-in launcher can call TeacherSession.edit_class with the chosen course, year, setup profile and one of three actions. The teacher chooses a section, selects numbered students or ALL from the eligible list and reviews one confirmation per class.
+
+- `add_guidance` adds general instructions. Use `/reuse` to review the last successfully saved text for this profile and section during the same session, including in another class. Keep personal feedback out of shared instructions.
+- `edit_guidance` replaces the exact text entered only on a single matching current plain-text note by this teacher. A revision preserves history. The match uses author, section, binding and content. It cannot distinguish an individual note with identical attributes and text from a shared note. Review the student list before confirming.
+- `select_evidence` offers one ready candidate for the section. Multiple candidates, conditional work and active selections are skipped. The curation service checks source currency. Selection grants no placement, copying or distribution rights.
+
+The class review decision covers roster and setup metadata. A separate preview decision covers each proposed row before display and review. Each service mutation requires a fresh decision for that action, student, subject, portfolio, binding, section and state revision. Requests carry the candidate ID or the proposed guidance digest and, for replacement, the prior annotation ID and revision. Permission failures stop the save loop. Reopening the same action skips changes already saved. The session keeps reusable text in memory only. Discard the session on logout.
+
+The same deployment limits as C13 apply. The provider must explicitly support the new review, preview and mutation actions. Existing menus are unchanged.
