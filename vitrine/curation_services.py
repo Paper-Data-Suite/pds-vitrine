@@ -1855,6 +1855,24 @@ def place_selection(
     id_factory: IdFactory = _id,
 ) -> CurationMutationResult:
     context = _load_context(workspace_root, portfolio_id, expected_state_revision)
+    records = _placement_records(
+        context, selection_id, section_id, placed_by,
+        expected_arrangement_pointer_revision, authority_gate, presentation, clock, id_factory,
+    )
+    return _validated_commit(workspace_root, context, records)
+
+
+def _placement_records(
+    context: _Context,
+    selection_id: str,
+    section_id: str,
+    placed_by: ActorAttribution,
+    expected_arrangement_pointer_revision: int | None,
+    authority_gate: CurationAuthorityGate,
+    presentation: PlacementPresentation | None = None,
+    clock: Clock = _clock,
+    id_factory: IdFactory = _id,
+) -> tuple[VitrineRecord, ...]:
     selection = _selection(context, selection_id, active=True)
     candidate = _candidate(context, selection.candidate_id)
     section = _section(context, section_id)
@@ -1901,6 +1919,16 @@ def place_selection(
             section_id=section.section_id,
         )
     )
+    # Active placements are sorted by identifier, not by the teacher's arrangement.
+    prior = context.curation.current_arrangement(
+        context.portfolio.portfolio_id, context.binding.profile_binding_id, section.section_id
+    )
+    if prior is not None:
+        if set(prior.placement_ids) != set(current_ids):
+            raise CurationWorkflowError(
+                "curation.arrangement_conflict", "Check the current section order.", stage="arrangement"
+            )
+        current_ids = prior.placement_ids
     arrangement, pointer = _arrangement_transition(
         context,
         section_id=section.section_id,
@@ -1911,11 +1939,7 @@ def place_selection(
         now=now,
         id_factory=id_factory,
     )
-    return _validated_commit(
-        workspace_root,
-        context,
-        (placement, event, arrangement, pointer),
-    )
+    return placement, event, arrangement, pointer
 
 
 def reorder_section(

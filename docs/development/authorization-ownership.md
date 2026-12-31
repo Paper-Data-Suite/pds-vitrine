@@ -139,3 +139,13 @@ The trusted session provider must allow class and setup access plus `review_sele
 Each chosen item requires `select_evidence` for its student, portfolio, binding, section and candidate. The same direct selection rules apply as for individual work. The writer rechecks scope, chosen permissions, publication status, rosters, state and decision windows before one revision. Core publications and rosters remain external to the Vitrine transaction. The C17 interruption limits still apply.
 
 Run `python -m pytest tests/test_group_evidence.py` with the development interpreter. The synthetic tests exercise a two-class publication fixture and a separate 60-student readiness check. They do not qualify live producer installations or operational access providers.
+
+## C20 · Add selected work to a portfolio section
+
+Choose **6. Add selected work to a portfolio section** in the same group, then choose the section you used when selecting work. For example, work selected for Baseline stays out of Later Work even if it fits both. Only active, unplaced work accepted for that one section is offered. Use the individual portfolio for other destinations, conditional work or existing placements.
+
+Enter **ALL** for students with one clear match. Use item numbers to choose among alternatives, at most one per student in each save. Check the class counts or press D to inspect names and pieces. Enter cancels. **PLACE WORK** appends each piece after the teacher's existing arrangement. Choose **5** to check what still needs attention. Placement changes the working portfolio only. It does not build an edition, approve, distribute or publish.
+
+The trusted session provider must grant `review_place_evidence` for each class and setup. Each `preview_place_evidence` and `place_evidence` request identifies the exact student, subject, portfolio, binding, section, candidate, active selection and prior arrangement pointer revision (absent for the first placement). The group follows individual placement rules and checks source currency. A denied preview hides the student's options. Failed final checks stop the whole proposed change. One successful save records placements, activation events, arrangements and pointers together in one revision. C17 interruption limits and C19 external source limits apply.
+
+Synthetic coverage in `tests/test_group_evidence.py` exercises repeated student identifiers across classes, mixed choices, section intent, subset selection, retry, cancellation, roster changes, publication withdrawal and permission changes. The three-piece ordering regression in `tests/test_curation_workflows.py` exercises the shared individual and group placement implementation.

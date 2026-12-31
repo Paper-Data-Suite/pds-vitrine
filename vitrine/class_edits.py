@@ -64,6 +64,7 @@ class Edit:
     annotation: str | None
     prior_revision: int | None
     content_sha256: str | None
+    selection: str | None = None
 
 
 Check = Callable[[str, int, tuple[str, ...], Edit | None], str | None]
@@ -79,14 +80,19 @@ class _Gate:
     def authorize(self, request: CurationAuthorityRequest) -> CurationAuthorityDecision:
         e = self.edit
         evidence = e.operation == "select_evidence"
+        placing = e.operation == "place_evidence"
+        operation = "place_selection" if placing else "direct_select" if evidence else "annotate"
         ok = (
             request.actor == self.actor
             and request.portfolio_id == e.portfolio
             and request.portfolio_subject_id == e.subject
             and request.profile_binding_id == e.binding
             and request.observed_state_revision == self.revision
-            and request.operation == ("direct_select" if evidence else "annotate")
-            and request.candidate_id == e.candidate
+            and request.operation == operation
+            and request.selection_id == e.selection
+            and placing == (e.selection is not None)
+            and request.placement_id is None
+            and request.candidate_id == (None if placing else e.candidate)
             and request.target_references
             == (
                 ()

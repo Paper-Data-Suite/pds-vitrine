@@ -188,3 +188,161 @@ def test_hidden(pair):
     log, _ = visit(root, *START, "5", "q", decide=decide)
     assert log.count("Access unavailable") == 4
     assert "Student Feedback" not in log and "student_alpha" not in log
+
+
+PLACE = ("all", "2", "6", "3")
+
+
+@pytest.fixture(scope="module")
+def chosen_template(template, tmp_path_factory):
+    root, publication = template
+    copy = shutil.copytree(root, tmp_path_factory.mktemp("chosen") / "workspace")
+    log, _ = visit(copy, *SAVE, "q")
+    assert "Selected 2 items" in log
+    return copy, publication
+
+
+@pytest.fixture
+def chosen(chosen_template, tmp_path):
+    root, publication = chosen_template
+    return shutil.copytree(root, tmp_path / "workspace"), publication
+
+
+def test_group_assembly(chosen):
+    root, _ = chosen
+    before, records = load_current_records_with_state(root)
+    log, _ = visit(root, *PLACE, "all", "d", "PLACE WORK", "5", "6", "3", "q")
+    assert "Placed 2 items" in log, log
+    assert log.count("Already placed") == 2
+    assert "Place selected work · Missing" not in log
+    after, updated = load_current_records_with_state(root)
+    assert after.state_revision == before.state_revision + 1
+    assert len(updated) == len(records) + 8
+    state = project_curation_state(updated)
+    assert len(state.active_placements()) == 2
+    for selection in state.active_selections():
+        placements = state.active_placements(portfolio_id=selection.portfolio_id)
+        assert (
+            len(placements) == 1
+            and placements[0].selection_id == selection.selection_id
+        )
+        arrangement = state.current_arrangement(
+            selection.portfolio_id, selection.profile_binding_id, "feedback"
+        )
+        assert arrangement.placement_ids == (placements[0].placement_id,)
+
+
+@pytest.mark.parametrize("case", ["cancel", "withdrawn", "revoked", "hidden", "roster"])
+def test_group_placement_guard(chosen, case, monkeypatch):
+    root, publication = chosen
+    before = load_current_records_with_state(root)
+    seen = []
+
+    def decide(req):
+        if case == "hidden" and req.action == "preview_place_evidence":
+            return replace(permit(req), allowed=False)
+        if req.action == "place_evidence":
+            assert (
+                req.edit.selection
+                and req.edit.candidate
+                and req.edit.section == "feedback"
+            )
+            seen.append(req.course)
+            if len(seen) == 4:
+                if case == "revoked":
+                    return replace(permit(req), allowed=False)
+                if case == "withdrawn":
+                    withdraw_publication(
+                        root,
+                        PublicationWithdrawalRequest(
+                            publication_id=publication, reason="Synthetic withdrawal"
+                        ),
+                    )
+                if case == "roster":
+                    monkeypatch.setattr(
+                        "vitrine.group_evidence.same_roster", lambda *args: False
+                    )
+        return permit(req)
+
+    answers = {"cancel": ("all", "", "q"), "hidden": ("q",)}.get(
+        case, ("all", "PLACE WORK", "", "q")
+    )
+    log, _ = visit(root, *PLACE, *answers, decide=decide)
+    if case == "hidden":
+        assert "Student Feedback" not in log and "student_alpha" not in log
+        assert log.count("Access unavailable") == 2
+    assert seen == (
+        [] if case in ("cancel", "hidden") else ["english10_p2", "english10_p3"] * 2
+    ), log
+    assert before == load_current_records_with_state(root)
+
+
+def test_only_requested_section_and_explicit_subset(pair):
+    root, _ = pair
+    log, _ = visit(
+        root,
+        "all",
+        "2",
+        "4",
+        "1",
+        "1,3",
+        "SELECT EVIDENCE",
+        "6",
+        "2",
+        "6",
+        "1",
+        "1",
+        "PLACE WORK",
+        "q",
+    )
+    assert "No new items available" in log and "Placed 1 item" in log, log
+    state = project_curation_state(load_current_records_with_state(root)[1])
+    assert len(state.active_selections()) == 2
+    (placement,) = state.active_placements()
+    assert placement.section_id == "baseline"
+    assert placement.portfolio_id == f.CURATION_PORTFOLIO_ID
+
+
+def test_gallery_mixed_choices(pair):
+    from vitrine.curation_services import select_candidate_directly
+
+    root, _ = pair
+    log, _ = visit(root, "all", "2", "4", "6", "1,3", "SELECT EVIDENCE", "q")
+    assert "Selected 2 items" in log
+    before, records = load_current_records_with_state(root)
+    state = project_curation_state(records)
+    used = {s.candidate_id for s in state.active_selections()}
+    (other,) = (
+        item
+        for item in state.candidates
+        if item.portfolio_id == f.CURATION_PORTFOLIO_ID
+        and "gallery" in item.eligible_section_ids
+        and item.candidate_id not in used
+    )
+    select_candidate_directly(
+        root,
+        portfolio_id=other.portfolio_id,
+        candidate_id=other.candidate_id,
+        selected_by=f.ACTOR,
+        proposed_section_ids=("gallery",),
+        expected_state_revision=before.state_revision,
+        authority_gate=f.StaticCurationAuthorityGate(),
+    )
+    log, _ = visit(root, "all", "2", "6", "6", "all", "PLACE WORK", "q")
+    assert "Choose one" in log and "Placed 1 item" in log, log
+    snapshot = load_current_records_with_state(root)
+    (placed,) = project_curation_state(snapshot[1]).active_placements()
+    assert placed.portfolio_id == "portfolio_second"
+    log, _ = visit(root, "all", "2", "6", "6", "1,2", "q")
+    assert "Nothing saved" in log
+    assert load_current_records_with_state(root) == snapshot
+    log, _ = visit(root, "all", "2", "6", "6", "2", "PLACE WORK", "q")
+    assert "Placed 1 item" in log
+    assert (
+        len(
+            project_curation_state(
+                load_current_records_with_state(root)[1]
+            ).active_placements()
+        )
+        == 2
+    )

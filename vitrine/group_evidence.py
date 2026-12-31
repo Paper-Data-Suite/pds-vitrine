@@ -12,7 +12,10 @@ from vitrine.curation_services import (
     CurationWorkflowError,
     _Context,
     _direct_selection_records,
+    _placement_records,
+    _pointer_for_section,
     _portfolio_context,
+    _require_current_placement_target,
     _require_current_source,
     _require_fresh_selection_intent,
     _validated_projections,
@@ -48,6 +51,7 @@ def review_group(
     profile: PortfolioSetupProfileChoice,
     *,
     readiness: bool,
+    placing: bool,
     read: InputFunction,
     output: TextIO,
     clear_fn: ClearFunction,
@@ -65,6 +69,8 @@ def review_group(
         owning_system="local",
         role_snapshot="teacher",
     )
+    operation = "place_evidence" if placing else "select_evidence"
+    preview = "preview_" + operation
     section = ""
     heading = "Portfolio readiness"
     if not readiness:
@@ -75,7 +81,9 @@ def review_group(
         if len(picked) != 1:
             return
         section = picked[0].section_id
-        heading = "Select evidence · " + picked[0].label
+        heading = (
+            "Place selected work · " if placing else "Select evidence · "
+        ) + picked[0].label
     state, records = load_current_records_with_state(root)
     revision = state.state_revision
     profiles, curation = _validated_projections(records)
@@ -104,7 +112,7 @@ def review_group(
             if not session._decision(
                 c,
                 y,
-                "review_readiness" if readiness else "review_select_evidence",
+                "review_readiness" if readiness else "review_" + operation,
                 revision,
                 tuple(r.student_id for r in rows),
                 profile=profile,
@@ -130,7 +138,20 @@ def review_group(
     visible: list[tuple[ClassQualifiedStudentRef, str, Edit]] = []
     options: list[Option] = []
     report = []
-    active = {a.candidate_id for a in curation.active_selections()}
+    active = {a.candidate_id: a for a in curation.active_selections()}
+    placed = {p.selection_id for p in curation.active_placements()}
+    # A piece can fit both Baseline and Later Work. Follow the accepted intent.
+    intended = {
+        proposal.selection_proposal_id
+        for proposal in curation.proposals
+        if proposal.proposed_section_ids == (section,)
+    }
+    targets = {
+        decision.resulting_selection_id
+        for decision in curation.decisions
+        if decision.decision == "accepted"
+        and decision.selection_proposal_id in intended
+    }
     for (course, year), rows in rosters.items():
         reasons: dict[str, list[str]] = defaultdict(list)
         counts = Counter(r.student_id for r in rows)
@@ -198,13 +219,33 @@ def review_group(
                 and item.profile_revision == profile.reference
                 and section in item.eligible_section_ids
             ]
+            if placing:
+                selected_items = [
+                    item
+                    for item in items
+                    if item.candidate_id in active
+                    and active[item.candidate_id].selection_id in targets
+                ]
+                items = [
+                    item
+                    for item in selected_items
+                    if active[item.candidate_id].selection_id not in placed
+                ]
+                if not items:
+                    reasons[
+                        "Already placed"
+                        if selected_items
+                        else "No selected work for this section"
+                    ].append(name)
+                    continue
             if not items:
                 reasons["No matching work"].append(name)
                 continue
             choices = []
             for item in items:
+                pointer = _pointer_for_section(ctx, section) if placing else None
                 edit = Edit(
-                    "select_evidence",
+                    operation,
                     sid,
                     subject,
                     pid,
@@ -212,10 +253,11 @@ def review_group(
                     section,
                     item.candidate_id,
                     None,
+                    pointer.pointer_revision if pointer else None,
                     None,
-                    None,
+                    active[item.candidate_id].selection_id if placing else None,
                 )
-                if not permit(ref, "preview_select_evidence", edit):
+                if not permit(ref, preview, edit):
                     break
                 choices.append(
                     Option(
@@ -230,10 +272,8 @@ def review_group(
             if len(choices) != len(items):
                 reasons["Access unavailable"].append("")
                 continue
-            visible.extend(
-                (ref, "preview_select_evidence", opt.edit) for opt in choices
-            )
-            if any(item.candidate_id in active for item in items):
+            visible.extend((ref, preview, opt.edit) for opt in choices)
+            if not placing and any(item.candidate_id in active for item in items):
                 reasons["Already selected"].append(name)
                 continue
             if any(
@@ -246,6 +286,15 @@ def review_group(
             try:
                 for item in items:
                     _require_current_source(root, item)
+                    if placing:
+                        _require_current_placement_target(
+                            ctx,
+                            item,
+                            active[item.candidate_id],
+                            section,
+                            stage="placement",
+                        )
+                        continue
                     _require_fresh_selection_intent(
                         ctx, item, (section,), (), stage="direct_selection"
                     )
@@ -275,7 +324,10 @@ def review_group(
         say(f"{c} · {y}")
         for reason, names in groups.items():
             say(f"  {len(names)} · {reason}")
-            if readiness and reason not in (
+            if (readiness or placing) and reason not in (
+                "One match",
+                "Choose one",
+                "Already placed",
                 "Complete",
                 "Ready to build",
                 "Ready to update",
@@ -328,10 +380,13 @@ def review_group(
                 for option in selected:
                     say(option.label)
         say("D. Hide details" if details else "D. Review students and work")
+        if placing:
+            say("Adds work to the end of this section. Nothing is published or shared.")
+            return
         say("This selects work for review. Nothing is placed or shared.")
 
     if not confirm_exact_phrase(
-        expected_phrase="SELECT EVIDENCE",
+        expected_phrase="PLACE WORK" if placing else "SELECT EVIDENCE",
         input_fn=read,
         output=output,
         clear_fn=clear_fn,
@@ -358,6 +413,20 @@ def review_group(
                 return None
             return permit(choice.ref, action, choice.edit)
 
+        gate = _Gate(opt.edit, actor, revision, check)
+        if placing:
+            selection = active[opt.candidate.candidate_id]
+            additions.extend(
+                _placement_records(
+                    opt.context,
+                    selection.selection_id,
+                    section,
+                    actor,
+                    opt.edit.prior_revision,
+                    gate,
+                )
+            )
+            continue
         additions.extend(
             _direct_selection_records(
                 root,
@@ -365,7 +434,7 @@ def review_group(
                 opt.candidate.candidate_id,
                 actor,
                 (section,),
-                _Gate(opt.edit, actor, revision, check),
+                gate,
             )
         )
 
@@ -373,10 +442,10 @@ def review_group(
         if not scope():
             return False
         for option in chosen:
-            if not permit(option.ref, "preview_select_evidence", option.edit):
+            if not permit(option.ref, preview, option.edit):
                 return False
         for option in chosen:
-            if not permit(option.ref, "select_evidence", option.edit):
+            if not permit(option.ref, operation, option.edit):
                 return False
         for option in chosen:
             _require_current_source(root, option.candidate)
@@ -386,4 +455,6 @@ def review_group(
     Batch(lambda: None, batch.valid).save(
         root, state, tuple(additions), final_check, unchanged
     )
-    say(f"Selected {len(chosen)} items. Check readiness for next steps.")
+    verb = "Placed" if placing else "Selected"
+    noun = "item" if len(chosen) == 1 else "items"
+    say(f"{verb} {len(chosen)} {noun}. Choose 5 to check readiness.")

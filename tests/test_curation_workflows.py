@@ -635,3 +635,42 @@ def test_curation_never_creates_snapshot_or_grading_records(tmp_path: Path) -> N
     rendered_types = {getattr(item, "record_type", "") for item in _records(setup)}
     assert not any(value.startswith("snapshot_") for value in rendered_types)
     assert not any("grade" in value.lower() or "proficiency" in value.lower() for value in rendered_types)
+
+
+def test_append_preserves_teacher_order(tmp_path: Path, monkeypatch) -> None:
+    from scripts import curation_fixture_support as fixture
+
+    section = fixture.ProfileSectionDefinition
+
+    def with_feedback(**kwargs):
+        if kwargs["section_id"] == "gallery":
+            kwargs["allowed_candidate_kinds"] = ("student_work", "feedback")
+        return section(**kwargs)
+
+    monkeypatch.setattr(fixture, "ProfileSectionDefinition", with_feedback)
+    setup = fixture._build_uncached_curation_fixture_workspace(tmp_path)
+    pieces = [
+        _direct_select(setup, setup.candidate(key), "gallery")
+        for key in ("evidence_selected", "evidence_approved", "feedback_student")
+    ]
+    first = _place(setup, pieces[0], "gallery")
+    second = _place(setup, pieces[1], "gallery")
+    order = tuple(sorted((first.placement_id, second.placement_id), reverse=True))
+    reorder_section(
+        setup.workspace,
+        portfolio_id=setup.portfolio_id,
+        section_id="gallery",
+        placement_ids=order,
+        arranged_by=ACTOR,
+        expected_state_revision=setup.state_revision,
+        expected_arrangement_pointer_revision=2,
+        authority_gate=StaticCurationAuthorityGate(),
+        clock=fixed_clock,
+        id_factory=setup.ids,
+    )
+    third = _place(setup, pieces[2], "gallery")
+    arrangement = _state(setup).current_arrangement(
+        setup.portfolio_id, setup.profile_binding_id, "gallery"
+    )
+    assert arrangement is not None
+    assert arrangement.placement_ids == (*order, third.placement_id)
