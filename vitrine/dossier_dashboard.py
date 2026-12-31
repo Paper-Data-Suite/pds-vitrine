@@ -7,6 +7,7 @@ from typing import TextIO
 from vitrine.class_reflections import select
 from vitrine.dossier_intake import Destination, distribute
 from vitrine.dossier_preparation import Preparation, Work, _label, _line, edit_selected
+from vitrine.dossier_review import ReviewTools, guided
 from vitrine.models import ClassQualifiedStudentRef
 from vitrine.storage.dossier_records import (
     REQUIRED,
@@ -243,7 +244,11 @@ def _dashboard(session: Preparation) -> tuple[State, tuple[PortfolioRow, ...]]:
 
 
 def run_dashboard(
-    session: Preparation, *, read: Callable[[str], str], output: TextIO
+    session: Preparation,
+    *,
+    read: Callable[[str], str],
+    output: TextIO,
+    review: ReviewTools | None = None,
 ) -> None:
     """Filter once across classes. Reload after each edit without silently expanding scope."""
 
@@ -291,10 +296,19 @@ def run_dashboard(
             can_add = session.intake is not None and any(r.destination for r in shown)
             can_edit = any(r.responses for r in shown)
             can_support = any(r.supporting for r in shown)
-            if not (can_edit or can_support or can_add):
+            queue = tuple(
+                r
+                for r in shown
+                if r.destination
+                and r.status != "Reviewed"
+                and r.destination.draft.state.included(r.destination.draft.scope)
+            )
+            if not (can_edit or can_support or can_add or (review and queue)):
                 say("Check the roster, access or original work before editing.")
                 continue
             actions = []
+            if review and queue:
+                actions.append(f"G. Guided review ({len(queue)})")
             if can_edit:
                 actions.append("Select portfolios (1,3 or ALL)")
             if can_add:
@@ -304,6 +318,9 @@ def run_dashboard(
             answer = read("   ".join(actions) + "   Enter to return: ").strip()
             if not answer:
                 return
+            if answer.upper() == "G" and review and queue:
+                guided(session, review, queue, lambda: _dashboard(session), read, say)
+                continue
             support = can_support and answer.upper() == "F"
             bulk = can_add and answer.upper() == "B"
             if support or bulk:

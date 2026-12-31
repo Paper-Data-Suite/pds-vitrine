@@ -1,0 +1,367 @@
+"""One teacher decision at a time in the isolated desktop lab."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING
+
+from vitrine.class_reflections import select
+from vitrine.dossier_preparation import Preparation, Work, edit_selected
+from vitrine.storage.dossier import RegistrationIntent
+from vitrine.storage.dossier_records import (
+    REQUIRED,
+    ROLES,
+    Body,
+    Change,
+    Draft,
+    check,
+    digest,
+    identity,
+    link,
+    registrations,
+    text,
+)
+from vitrine.storage.local_evidence import EvidenceContext
+from vitrine.storage.serialization import canonical_json_bytes as encode
+
+if TYPE_CHECKING:
+    from vitrine.dossier_dashboard import PortfolioRow, State
+
+LABELS = {
+    "assessment_prompt": "Assignment prompt",
+    "student_response": "Student work",
+    "scoring_context": "Scoring information",
+    "rubric": "Rubric",
+    "supporting_cover_sheet": "Cover sheet",
+    "producer_feedback": "Feedback",
+    "teacher_context": "Teacher notes",
+    "other_authorized_support": "Supporting document",
+}
+FIELDS = {
+    "task": "Assignment",
+    "content_area": "Subject",
+    "score": "Score",
+    "scale": "Scale",
+    "scorer": "Scorer",
+    "scored_at": "Scored",
+    "rubric_refs": "Rubric",
+    "feedback_refs": "Feedback",
+}
+
+
+@dataclass(frozen=True)
+class ReviewTools:
+    # Trusted host resolves an exact audience and opens verified bytes in memory.
+    resolve: Callable[[bytes], tuple[str, Body]]
+    inspect: Callable[[str, str, bytes], bool]
+
+
+def _describe(
+    context: Body, order: list[str], allowed: list[str], say: Callable[[str], None]
+) -> None:
+    say(
+        "Included · Original"
+        + "".join(" · " + FIELDS[key] for key in allowed if key != "original")
+    )
+    for field, title in FIELDS.items():
+        if field not in allowed:
+            continue
+        part = context[field]
+        if part["state"] != "known":
+            say(f"{title} · {part['state']}")
+            continue
+        value = part["value"]
+        if field.endswith("_refs"):
+            value = ", ".join(f"Item {order.index(ref['id']) + 1}" for ref in value)
+        say(
+            f"{title} · {str(value).replace(chr(10), ' / ')} · Teacher entry · {part['recorded_at'][:10]}"
+        )
+
+
+def _inspect(
+    session: Preparation,
+    tools: ReviewTools,
+    draft: Draft,
+    expected: State,
+    order: list[str],
+    contexts: dict[str, Body],
+    read: Callable[[str], str],
+    say: Callable[[str], None],
+    refresh: Callable[[], None],
+) -> str:
+    state = draft.state
+    items = state.included(draft.scope)
+    lab = session.lab
+    previous = state.rows("preparation_review", draft.scope)
+    key = previous[0]["id"] if previous else "review_" + digest(draft.scope)[:32]
+    request = encode(
+        dict(
+            workspace=lab.transaction,
+            state=expected,
+            scope=draft.scope,
+            actor=asdict(draft.actor),
+            authority_id=draft.authority_id,
+            authority_revision=draft.authority_revision,
+            purpose="institutional_evidence",
+            items=[
+                dict(
+                    association=link(items[k]),
+                    context=link(contexts[k]),
+                    original=items[k]["evidence_ref"],
+                    content_digest=items[k]["evidence_sha256"],
+                )
+                for k in order
+            ],
+        )
+    )
+    label, raw = tools.resolve(request)
+    check(text(label).isprintable() and isinstance(raw, dict))
+    frozen = encode(raw)
+    audience = json.loads(frozen)
+    # Validate the complete ordered disclosure vector without saving anything.
+    try:
+        draft.review(key, order, audience, {}, "revise")
+    except (TypeError, IndexError, AttributeError) as exc:
+        raise ValueError("Incomplete audience decision.") from exc
+    say(f"Prepared for {label} · Review only. Nothing will be shared.")
+    entries = {i.evidence_id: (ctx, i) for ctx, i in registrations(lab.reconstruct())}
+
+    def current() -> None:
+        name, latest = tools.resolve(request)
+        check(name == label and encode(latest) == frozen)
+
+    inspected: list[bytes] = []
+    for index, k in enumerate(order, 1):
+        association = items[k]
+        role = LABELS[association["role"]]
+        disclosure = audience["disclosures"][index - 1]
+        ctx, intent = entries[association["evidence_ref"]["id"]]
+        check(encode(ctx.body(intent)) == encode(state.resolve(association)))
+
+        def grant(
+            source: EvidenceContext, entry: RegistrationIntent, phase: str
+        ) -> bool:
+            current()
+            check(
+                identity(state.records, draft.scope, lab.root)
+                == state.binding(draft.scope)["identity"]
+            )
+            return (
+                session.policy(
+                    "inspect_review_original",
+                    encode(
+                        dict(
+                            review=json.loads(request),
+                            audience=audience,
+                            disclosure=disclosure,
+                            item_id=k,
+                            phase=phase,
+                            registration=source.body(entry),
+                        )
+                    ),
+                )
+                is True
+            )
+
+        refresh()
+        content = lab.read_current(ctx, intent, grant)
+        title = f"Item {index} of {len(order)} · {role}"
+        say(title)
+        say(
+            ("Paper scan" if ctx.origin_kind == "paper_scan" else "Supplied document")
+            + " · "
+            + state.resolve(association)["recorded_at"][:10]
+        )
+        _describe(contexts[k], order, disclosure["allowed_fields"], say)
+        if tools.inspect(title, intent.media_type, content) is not True:
+            say("Inspection incomplete. No review saved.")
+            return "skip"
+        inspected.append(
+            encode(
+                dict(
+                    review=json.loads(request),
+                    audience=audience,
+                    disclosure=disclosure,
+                    item_id=k,
+                    phase="confirm",
+                    registration=ctx.body(intent),
+                )
+            )
+        )
+    choice = (
+        read("P. Prepare   R. Request revision   E. Edit   S. Skip   Enter to stop: ")
+        .strip()
+        .lower()
+    )
+    if choice in ("s", "e"):
+        return "skip" if choice == "s" else "edit"
+    if choice not in ("p", "r"):
+        return "stop"
+    reasons = {}
+    if choice == "p":
+        roles = {a["role"] for a in items.values()}
+        for role in REQUIRED:
+            if role in roles:
+                continue
+            reason = read(
+                f"{LABELS[role]} missing. Why can review proceed? (Enter to defer): "
+            ).strip()
+            if not reason:
+                say("Deferred. No review saved.")
+                return "skip"
+            check(reason.isprintable())
+            reasons[role] = text(reason)
+    decision = "prepare" if choice == "p" else "revise"
+    change = draft.review(key, order, audience, reasons, decision)
+    for role, reason in reasons.items():
+        say(f"{LABELS[role]} · {reason}")
+    action = (
+        "Confirm inspection and mark prepared"
+        if choice == "p"
+        else "Confirm inspection and request revision"
+    )
+    if read(f"{action} for {label}? [y/N] ").strip().lower() not in ("yes", "y"):
+        say("No review saved.")
+        return "skip"
+    refresh()
+    current()
+
+    def authorize(action: str, body: bytes) -> bool:
+        if action == "review_dossier" and not all(
+            session.policy("inspect_review_original", receipt) is True
+            for receipt in inspected
+        ):
+            return False
+        result = session.policy(action, body)
+        current()
+        return result is True
+
+    lab.commit_dossier(change, expected, authorize)
+    say("Prepared. Nothing shared." if choice == "p" else "Revision requested.")
+    return "saved"
+
+
+def guided(
+    session: Preparation,
+    tools: ReviewTools,
+    queue: tuple[PortfolioRow, ...],
+    load: Callable[[], tuple[State, tuple[PortfolioRow, ...]]],
+    read: Callable[[str], str],
+    say: Callable[[str], None],
+) -> None:
+    completed: set[str] = set()
+
+    def summary() -> None:
+        say(f"Saved {len(completed)}. Left for later {len(queue) - len(completed)}.")
+        if len(completed) != len(queue):
+            _, visible = load()
+            remaining = {r.key for r in queue} - completed
+            for pending in visible:
+                if pending.key in remaining and pending.status != "Reviewed":
+                    say(
+                        f"Pending · {pending.course} · {pending.name} · {pending.status}"
+                    )
+
+    for pos, initial in enumerate(queue, 1):
+        while True:
+            expected, rows = load()
+            row = next((r for r in rows if r.key == initial.key), None)
+            if (
+                not row
+                or not row.destination
+                or (row.name, row.course) != (initial.name, initial.course)
+            ):
+                say("Portfolio unavailable. Skipped.")
+                break
+            if row.status == "Reviewed":
+                say("Already reviewed. Skipped.")
+                break
+            draft = row.destination.draft
+            state = draft.state
+            items = state.included(draft.scope)
+            order = [
+                k
+                for section in ROLES
+                for k, item in items.items()
+                if item["section_id"] == section
+            ]
+            contexts = {
+                c["item_ref"]["id"]: c
+                for c in state.rows("assessment_context", draft.scope)
+            }
+            say(f"Review {pos} of {len(queue)} · {row.course} · {row.name}")
+            for note in row.notes:
+                say(note)
+            if not order:
+                say("Add evidence before review.")
+                break
+
+            def refresh() -> None:
+                latest, all_rows = load()
+                check(
+                    latest == expected
+                    and any(r.signature() == row.signature() for r in all_rows)
+                )
+
+            for n, k in enumerate(order, 1):
+                task = contexts.get(k, {}).get("task", {}).get("value", "Add details")
+                say(f"{n}. {LABELS[items[k]['role']]} · " + task.replace("\n", " / "))
+            choice = (
+                read("I. Inspect   E. Edit details   S. Skip   Enter to stop: ")
+                .strip()
+                .lower()
+            )
+            if choice == "s":
+                break
+            if choice not in ("i", "e"):
+                summary()
+                return
+            if choice == "i":
+                if any(k not in contexts for k in order):
+                    say("Add details to each item before inspection.")
+                    continue
+                if len(order) > 1:
+                    numbers = read(
+                        "Item order (Enter to accept, or list all numbers within section order): "
+                    ).strip()
+                    if numbers:
+                        changed = select(numbers, tuple(order))
+                        if len(changed) != len(order) or [
+                            items[k]["section_id"] for k in changed
+                        ] != [items[k]["section_id"] for k in order]:
+                            say("Keep all items in their sections.")
+                            continue
+                        order = list(changed)
+                result = _inspect(
+                    session, tools, draft, expected, order, contexts, read, say, refresh
+                )
+                if result == "stop":
+                    summary()
+                    return
+                if result != "edit":
+                    if result == "saved":
+                        completed.add(row.key)
+                    break
+            chosen = select(read("Item number to correct: "), tuple(order))
+            if len(chosen) != 1:
+                continue
+            k = chosen[0]
+            work = Work(draft, row.course, row.name, k, contexts.get(k), "")
+            if items[k]["role"] == "student_response":
+                edit_selected(session, expected, (work,), read, say, refresh)
+            else:
+                task = read("Assignment text (Enter to cancel): ").strip()
+                if task and task.isprintable():
+                    update = work.edit({"task": task})
+                    if update and read(f"Save {task}? [y/N] ").strip().lower() in (
+                        "yes",
+                        "y",
+                    ):
+                        refresh()
+                        session.lab.commit_dossier(
+                            Change(encode(update)), expected, session.policy
+                        )
+            say("Review the current version before confirming.")
+    summary()

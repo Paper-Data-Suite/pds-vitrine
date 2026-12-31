@@ -365,3 +365,42 @@ Home menu. Review decisions, disclosure and export remain separate.
 
 Run `python -m pytest tests/test_dossier_dashboard.py tests/test_dossier_preparation.py`
 in the synthetic Linux environment.
+
+## C29 — Guided review
+
+In the synthetic desktop dashboard, choose classes, open a readiness list
+and press **G**. The queue includes accessible, unreviewed portfolios in
+that list with at least one included item. It does not expand to other
+classes or new portfolios as the teacher works.
+
+- **I** opens inspection. Accept the order or give all item numbers,
+  keeping each section together. The teacher sees the intended audience,
+  originals in order and permitted assessment details. The preceding
+  preparation screen is private to the teacher.
+- **E** edits details without leaving the queue. After an edit, inspect
+  the current version again. Missing context must be supplied before review.
+- **P** marks preparation complete after inspection. Give a separate
+  explanation for each missing expected original. Leaving a reason blank
+  defers the portfolio. **R** records a request for revision.
+- Confirm the individual decision to save it and advance. **S** skips
+  the portfolio. Enter at the action menu stops the queue. Earlier saves
+  remain in place. The summary lists pending portfolios still visible.
+
+The lab host passes `review=ReviewTools(resolve, inspect)` to
+`run_dashboard`. Without both services the caller should omit review.
+The resolver receives canonical request bytes identifying the workspace,
+actor, state, portfolio and ordered revisions. It supplies a readable
+recipient label and the exact authorized audience vector, including
+per-item disclosure decisions. It must be read-only and safe to call
+under the writer lock. No default grants are generated.
+
+The inspection callback receives a title, media type and verified bytes.
+It must show the original in full and return True only after inspection.
+The policy must authorize inspect_review_original for preview, read and
+confirmation. The dashboard rechecks the roster, state, audience and
+permissions before saving. Reasons cannot bypass missing permissions or
+invalid evidence. A review decision does not freeze, share or export work.
+
+Run `python -m pytest tests/test_dossier_review.py` in the Linux lab.
+Tests use a synthetic resolver and byte-checking viewer. Interactive native
+viewing and operational audience resolution are separate integration work.
