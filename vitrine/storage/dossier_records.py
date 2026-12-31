@@ -100,6 +100,39 @@ class Change:
             raise ValueError("Invalid dossier record.")
         return value
 
+    @classmethod
+    def group(cls, rows: list[Body]) -> Change:
+        check(1 <= len(rows) <= 250)
+        return cls(
+            encode(
+                rows[0]
+                if len(rows) == 1
+                else dict(record_type="assessment_batch", records=rows)
+            )
+        )
+
+    def members(self) -> list[Body]:
+        row = self.row()
+        if row.get("record_type") != "assessment_batch":
+            return [row]
+        rows = row.get("records")
+        if (
+            set(row) != {"record_type", "records"}
+            or not isinstance(rows, list)
+            or not 2 <= len(rows) <= 250
+            or not all(
+                isinstance(r, dict)
+                and r.get("record_type") == "assessment_context"
+                and isinstance(r.get("id"), str)
+                for r in rows
+            )
+            or len({r["id"] for r in rows}) != len(rows)
+        ):
+            raise ValueError("Invalid assessment group.")
+        for key in ("actor", "recorded_at", "authority_ref"):
+            check(all(encode(r.get(key)) == encode(rows[0].get(key)) for r in rows))
+        return rows
+
     def successor(self, revision: int, previous: str) -> bytes:
         return encode(
             dict(
@@ -107,7 +140,7 @@ class Change:
                 state_revision=revision + 1,
                 previous_state_revision=revision,
                 previous_state_sha256=previous,
-                added_records=[self.row()],
+                added_records=self.members(),
                 intent_sha256=sha256(self.raw).hexdigest(),
             )
         )
@@ -223,7 +256,29 @@ class Projection:
             self.evidence[i.evidence_id] = ctx.body(i)
             return
         try:
-            row = event.row()
+            members = event.members()
+            if len(members) > 1:
+                shared: dict[str, bytes] = {}
+                for member in members:
+                    old_context = self.heads.get(("assessment_context", member["id"]))
+                    changed = False
+                    for field in FIELDS:
+                        previous = (
+                            old_context[field] if old_context else dict(state="unknown")
+                        )
+                        if encode(member[field]) == encode(previous):
+                            continue
+                        check(field in ("task", "content_area", "scale"))
+                        if field == "scale" and old_context:
+                            check(old_context["score"]["state"] != "known")
+                        check(member[field]["state"] == "known")
+                        proposed = encode(member[field])
+                        check(shared.setdefault(field, proposed) == proposed)
+                        changed = True
+                    check(changed)
+                    self.apply(Change(encode(member)))
+                return
+            row = members[0]
             kind = row["record_type"]
             key = (kind, identifier(row["id"]))
             old = self.heads.get(key)
@@ -362,6 +417,9 @@ class Projection:
                 raw = canonical_datetime_text(datetime.fromisoformat(raw))
             else:
                 raw = text(raw)
+            if old and encode(value) == encode(old[field]):
+                result[field] = old[field]
+                continue
             result[field] = dict(
                 state=state,
                 value=raw,
@@ -605,6 +663,13 @@ class Draft:
                     actor=row["actor"],
                     recorded_at=row["recorded_at"],
                 )
+        old = self.state.heads.get(("assessment_context", key))
+        if old:
+            for name, value in fields.items():
+                if encode(value) == encode(
+                    {k: old[name][k] for k in value if k in old[name]}
+                ):
+                    row[name] = old[name]
         return Change(encode(row))
 
     def review(

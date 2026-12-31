@@ -372,11 +372,14 @@ class DesktopLab:
         transactions = set()
         for n in range(first + 1, end + 1):
             raw = _read(revisions / f"{n}.json", 1048577)[0]
-            body = json.loads(raw)["added_records"][0]
+            added = json.loads(raw)["added_records"]
+            _check(isinstance(added, list) and 1 <= len(added) <= 250)
+            body = added[0]
             _check(isinstance(body, dict))
             if body.get("record_type") != "local_evidence":
-                history.append(Change(encode(body)))
+                history.append(Change.group(added))
                 continue
+            _check(len(added) == 1)
             transaction = registration_id(body)
             path = self.target / "dossier/registrations" / transaction / "intent.json"
             intent = RegistrationIntent.decode(_read(path, 16385)[0])
@@ -742,27 +745,42 @@ class DesktopLab:
                 and type(event.raw) is bytes
                 and len(event.raw) <= 1000000
             )
-            row = event.row()
-            _check(type(row.get("record_type")) is str and type(expected[0]) is int)
-            action = {
-                "institutional_binding": "activate_profile",
-                "local_association": "curate_local",
-                "assessment_context": "supply_context",
-                "preparation_review": "review_dossier",
-            }.get(row.get("record_type", ""))
-            if action is None:
-                raise ValueError("Unsupported dossier operation.")
-            self._authorize_record(policy, action, event, expected)
+            rows = event.members()
+            _check(type(expected[0]) is int)
+
+            def authorize(final: bool) -> None:
+                for row in rows:
+                    _check(type(row.get("record_type")) is str)
+                    action = {
+                        "institutional_binding": "activate_profile",
+                        "local_association": "curate_local",
+                        "assessment_context": "supply_context",
+                        "preparation_review": "review_dossier",
+                    }.get(row.get("record_type", ""))
+                    if action is None:
+                        raise ValueError("Unsupported dossier operation.")
+                    self._authorize_record(
+                        policy, action, Change(encode(row)), expected
+                    )
+                    if final:
+                        self._authorize_items(policy, row, expected)
+
+            authorize(False)
             history = self._verified_history()
             self._audit(history)
             _check(len(history) < 10000 and self._verify(history) == expected)
             records = store.load_current_records(self.root)
             projection = project(records, history + (event,))
-            scope = row["scope"]
-            _check(
-                identity(records, scope, self.root)
-                == projection.binding(scope)["identity"]
-            )
+
+            def validate_students() -> None:
+                for row in rows:
+                    scope = row["scope"]
+                    _check(
+                        identity(records, scope, self.root)
+                        == projection.binding(scope)["identity"]
+                    )
+
+            validate_students()
             rev, digest = expected
             body = event.successor(rev, digest)
             _check(len(body) <= 1048576)
@@ -773,14 +791,10 @@ class DesktopLab:
                     schema_version="2", state_revision=rev + 1, state_sha256=_hash(body)
                 )
             )
-            self._authorize_record(policy, action, event, expected)
-            self._authorize_items(policy, row, expected)
+            authorize(True)
             _check(self._verify(history) == expected)
             self._audit(history)
-            _check(
-                identity(records, scope, self.root)
-                == projection.binding(scope)["identity"]
-            )
+            validate_students()
             return self._publish_revision(
                 history, event, path, body, temporary, pointer
             )

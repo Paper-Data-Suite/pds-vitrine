@@ -225,3 +225,33 @@ inspection and cannot be silently adopted on retry.
 Run `python -m pytest tests/test_dossier_records.py` alongside the C23 tests.
 This does not enable application routing, teacher menus, cross-class batches,
 producer imports, freeze, export or native Windows operation.
+
+## C25 — Prepare portfolios across classes
+
+The private Linux lab screen `vitrine.dossier_preparation.run_preparation`
+uses a trusted Preparation session and an existing set of bound student
+responses. It is deliberately separate from the operational Home menu.
+The session supplies the actor, timestamp, authority and live policy for
+one interaction. The inspect_assessment decision covers the roster label,
+current assessment details and review status for that response.
+
+1. Choose one or several classes, or ALL. A single class opens directly.
+2. Choose work needing attention or all work. Select responses by number
+   or use ALL within the displayed list.
+3. Choose A to enter the assignment, subject and scoring scale together.
+   Leave a field blank to keep each student's existing value. A score can
+   be changed only with one response selected.
+4. Check the proposed changes by student. Enter confirms nothing by
+   default. Answer Y to save once. Only changed dossiers need fresh review.
+
+A saved group uses one pointer update with up to 250 assessment records
+within the existing size limits. The lab rechecks selection, state, roster
+and permissions. A denied member stops the group. Replay rejects duplicate
+contexts, differing shared edits, individual field changes and changes to
+an existing score's scale. Unchanged fields retain their original attribution.
+The screen never prepares, approves or shares a dossier automatically.
+
+This version requires distinguishable work labels and valid evidence links.
+Resolve ambiguous responses or broken references before editing. It does
+not yet provide an original viewer, a reusable template library or Windows
+qualification. Run `python -m pytest tests/test_dossier_preparation.py`.

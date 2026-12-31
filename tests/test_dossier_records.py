@@ -27,6 +27,10 @@ def allow(action, raw):
 
 @pytest.fixture
 def lab(tmp_path):
+    return make_lab(tmp_path)
+
+
+def make_lab(tmp_path, paired=False):
     root = make_subject_workspace(tmp_path)
     (root / ".synthetic-vitrine").write_bytes(b"fictional-only")
     sid = CTX.portfolio_subject_id
@@ -53,6 +57,22 @@ def lab(tmp_path):
             created_at=CTX.recorded_at,
         ),
     )
+    if paired:
+        sid2 = "otherstudent"
+        records += (
+            replace(records[0], portfolio_subject_id=sid2),
+            replace(
+                records[1],
+                portfolio_subject_id=sid2,
+                subject_link_id="confirmed02",
+                student_reference=replace(
+                    student, class_id="csp_p1", student_id="00999"
+                ),
+            ),
+            replace(
+                records[2], portfolio_subject_id=sid2, portfolio_id="otherportfolio"
+            ),
+        )
     commit_record_batch(root, records, expected_state_revision=None)
     target = DesktopLab(
         root, "f" * 32, _inventory(root / "vitrine"), lambda phase: True
