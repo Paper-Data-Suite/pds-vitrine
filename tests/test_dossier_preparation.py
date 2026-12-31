@@ -15,7 +15,7 @@ from vitrine.storage.dossier_records import Change
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Desktop lab")
 
 
-def menu(lab, *answers, policy=allow, pause=None):
+def menu(lab, *answers, policy=allow, pause=None, intake=None):
     session = Preparation(
         lab,
         replace(CTX.actor, actor_id="secondteacher"),
@@ -23,13 +23,14 @@ def menu(lab, *answers, policy=allow, pause=None):
         "auth",
         1,
         policy,
+        intake,
     )
     output = StringIO()
     pending = iter(answers)
 
     def read(prompt):
         output.write(prompt + "\n")
-        if pause and "Save these" in prompt:
+        if pause and ("Save these" in prompt or "Add these shared" in prompt):
             pause()
         return next(pending)
 
@@ -280,3 +281,138 @@ def test_template_denial_and_tampering(pair):
     with pytest.raises(ValueError):
         save(lab, Change(encode(row)))
     assert lab.reopen() == before
+
+
+def shared(lab):
+    from tests.test_local_custody import PDF
+    from vitrine.dossier_intake import Intake
+
+    paths = tuple(
+        lab.root.parent / "fictional-inputs" / name
+        for name in ("prompt.pdf", "rubric.pdf")
+    )
+    payloads = (PDF + b"\n", PDF + b"\n\n")
+    for path, data in zip(paths, payloads, strict=True):
+        path.write_bytes(data)
+    return Intake(
+        paths, lambda data, media: media == "application/pdf" and data in payloads
+    )
+
+
+def test_distribute_across_classes(pair):
+    lab, prior, other = pair
+    inputs = shared(lab)
+    before = lab.reopen()
+    result = menu(lab, "ALL", "2", "ALL", "D", "1", "2", "y", intake=inputs)
+    assert "Added 4 documents" in result, result
+    assert lab.reopen()[0] == before[0] + 5
+    assert not lab.review_current(scope, prior, allow)
+    state = draft(lab).state
+    for target in (scope, other):
+        items = state.included(target)
+        assert {v["role"] for v in items.values()} == {
+            "assessment_prompt",
+            "rubric",
+            "student_response",
+        }
+        for item in items.values():
+            assert state.resolve(item)["scope"] == target
+    after = lab.reopen()
+    assert "Already complete 2" in menu(lab, "ALL", "ALL", "D", "1", "2", intake=inputs)
+    assert lab.reopen() == after
+    assert "Template saved" in menu(lab, "ALL", "1", "S", "Assignment", "y", "y", "yes")
+    assert "Saved 2" in menu(lab, "ALL", "ALL", "T", "1", "yes")
+    lab.audit()
+
+
+def test_distribute_retry(pair):
+    lab, prior, other = pair
+    inputs = shared(lab)
+    before = lab.reopen()
+
+    def deny(action, raw):
+        return action != "curate_local"
+
+    result = menu(
+        lab, "ALL", "2", "ALL", "D", "1", "", "yes", intake=inputs, policy=deny
+    )
+    assert "Check access" in result, result
+    assert lab.reopen()[0] == before[0] + 2
+    assert lab.review_current(scope, prior, allow)
+    assert len(draft(lab).state.included(other)) == 1
+    assert "Added 2 documents" in menu(
+        lab, "ALL", "2", "ALL", "D", "1", "", "yes", intake=inputs
+    )
+    assert lab.reopen()[0] == before[0] + 3
+    lab.audit()
+
+
+def test_distribute_cancel_and_change(pair):
+    lab, _, _ = pair
+    inputs = shared(lab)
+    before = lab.reopen()
+    answers = ("ALL", "2", "ALL", "D", "1", "2")
+    assert "Cancelled" in menu(lab, *answers, "", intake=inputs)
+    assert "different documents" in menu(
+        lab, "ALL", "2", "ALL", "D", "1", "1", intake=inputs
+    )
+    assert "Check access" in menu(
+        lab,
+        *answers,
+        "y",
+        intake=inputs,
+        pause=lambda: inputs.files[1].write_bytes(b"changed"),
+    )
+    assert lab.reopen() == before
+
+
+def test_distribute_conflict(pair):
+    lab, _, other = pair
+    inputs = shared(lab)
+    add_original(lab, scope, "different", "rubric", 88)
+    result = menu(lab, "ALL", "ALL", "D", "1", "2", "yes", intake=inputs)
+    assert "Skipped 1" in result and "Added 2 documents" in result, result
+    state = draft(lab).state
+    assert len(state.included(scope)) == 2
+    assert len(state.included(other)) == 3
+
+
+def test_distribute_interrupted_between_copies(pair, monkeypatch):
+    from vitrine.dossier_intake import Copy
+
+    lab, prior, other = pair
+    inputs = shared(lab)
+    before = lab.reopen()
+    original = Copy.register
+
+    def interrupt(self, session, intake, expected):
+        if self.work.draft.scope == other:
+            raise OSError("simulated interruption")
+        return original(self, session, intake, expected)
+
+    answers = ("ALL", "2", "ALL", "D", "", "2", "yes")
+    with monkeypatch.context() as patch:
+        patch.setattr(Copy, "register", interrupt)
+        assert "Save status uncertain" in menu(lab, *answers, intake=inputs)
+    assert lab.reopen()[0] == before[0] + 1
+    assert lab.review_current(scope, prior, allow)
+    lab = replace(lab, backup=lab.backup.copy())
+    assert "Added 2 documents" in menu(lab, *answers, intake=inputs)
+    assert lab.reopen()[0] == before[0] + 3
+    lab.audit()
+
+
+def test_distribute_keep_conflict(pair):
+    lab, _, other = pair
+    inputs = shared(lab)
+    add_original(lab, scope, "oldrubric", "rubric", 89)
+    result = menu(lab, "ALL", "ALL", "D", "1", "2", "k", intake=inputs)
+    assert "K can add Prompt only" in result and "Added 3 documents" in result, result
+    state = draft(lab).state
+    assert set(a["role"] for a in state.included(scope).values()) == {
+        "rubric",
+        "assessment_prompt",
+        "student_response",
+    }
+    assert state.included(scope)["oldrubriclink"]["decision"] == "include"
+    assert len(state.included(other)) == 3

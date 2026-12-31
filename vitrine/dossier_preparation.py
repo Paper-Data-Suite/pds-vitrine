@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import TextIO
 
 from vitrine.class_reflections import select
+from vitrine.dossier_intake import Intake, distribute
 from vitrine.models import ActorAttribution, ClassQualifiedStudentRef
 from vitrine.storage.desktop_lab import DesktopLab, Policy
 from vitrine.storage.dossier_records import (
@@ -35,6 +36,7 @@ class Preparation:
     authority_id: str
     authority_revision: int
     policy: Policy
+    intake: Intake | None = None
 
 
 @dataclass(frozen=True)
@@ -351,9 +353,22 @@ def run_preparation(
         choice = read(
             "   ".join(f"{n}. {label}" for n, (_, label) in options.items())
             + "   A. Assignment, subject and scale   T. Use template"
+            + ("   D. Add shared prompt or rubric" if session.intake else "")
             + ("   S. Save template" if len(selected) == 1 else "")
             + "   Enter to go back: "
         ).strip()
+        if choice.lower() == "d" and session.intake:
+
+            def refresh() -> None:
+                latest, available = _load(session)
+                check(
+                    latest == expected
+                    and [(w.course, w.name, w.item) for w in available]
+                    == [(w.course, w.name, w.item) for w in work]
+                )
+
+            distribute(session, session.intake, selected, expected, read, say, refresh)
+            return
         template = None
         if choice.lower() == "s" and len(selected) == 1:
             _save_template(session, expected, selected[0], read, say)

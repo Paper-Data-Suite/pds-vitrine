@@ -287,3 +287,38 @@ to a template source do not rewrite past assessments.
 Tests use fictional classes and local originals. Run
 `python -m pytest tests/test_dossier_preparation.py`. This screen does not
 import missing files, approve disclosure, or enable operational deployment.
+
+## C27 — Add a shared prompt or rubric
+
+Select responses across one or more classes and choose **D. Add shared
+prompt or rubric**. Select a blank assignment prompt, a blank rubric or
+both by number. Check the list before confirming. This adds originals at
+the portfolio level, once per portfolio even for several selected responses.
+Use **T. Use template** afterward to link a matching rubric to a response.
+Student scores, feedback and response files stay unchanged.
+
+- Matching originals need no action. Different originals are never replaced.
+- With conflicts, Y skips affected portfolios. K keeps the differing
+  originals and adds the missing documents explicitly listed for K.
+  Unresolved permission or ambiguous evidence cases stay excluded.
+- Enter cancels. No sharing or review approval occurs. Changed portfolios
+  require another review. A save accepts up to 250 new documents.
+
+The synthetic desktop caller supplies an Intake with a finite list of
+fictional-inputs paths and a trusted media inspector. Without that dependency
+the menu stays unchanged. The inspector must admit only reviewed common
+materials. A file extension or matching digest cannot establish suitability
+for classroom reuse. No production file picker or scanner is enabled.
+
+The distribute_original policy decision covers the teacher, workspace,
+destination, document digest, role and stage. Each destination gets its
+own registration. The selection and originals are checked again after
+confirmation. Only after registration does a single revision include the
+approved links. If interrupted between completed registrations, select the
+same files again. Matching verified registrations can be reused without
+duplicating the originals. Unfinished custody transactions, missing receipts
+and stale locks still require separate recovery. The workflow never adopts
+an unverified file. This is not a single transaction over the file copies.
+
+Run `python -m pytest tests/test_dossier_preparation.py -k distribute`
+in the isolated Linux environment.

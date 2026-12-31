@@ -122,7 +122,8 @@ class Change:
             or not 2 <= len(rows) <= 250
             or not all(
                 isinstance(r, dict)
-                and r.get("record_type") == "assessment_context"
+                and r.get("record_type") in ("assessment_context", "local_association")
+                and r.get("record_type") == rows[0].get("record_type")
                 and isinstance(r.get("id"), str)
                 for r in rows
             )
@@ -265,6 +266,38 @@ class Projection:
             return
         try:
             members = event.members()
+            if len(members) > 1 and members[0]["record_type"] == "local_association":
+                originals: dict[str, str] = {}
+                destinations = set()
+                for member in members:
+                    role = member["role"]
+                    check(
+                        role in ("assessment_prompt", "rubric")
+                        and member["decision"] == "include"
+                    )
+                    check(
+                        originals.setdefault(role, member["evidence_sha256"])
+                        == member["evidence_sha256"]
+                    )
+                    check(len(set(originals.values())) == len(originals))
+                    original = self.resolve(member)
+                    check(
+                        original["origin_kind"] == "supplied_document"
+                        and original["revision"] == 1
+                        and original["id"] == member["id"]
+                        and owner(original["actor"]) == owner(member["actor"])
+                    )
+                    destination = (encode(member["scope"]), role)
+                    check(destination not in destinations)
+                    destinations.add(destination)
+                    check(
+                        not any(
+                            a["role"] == role
+                            for a in self.included(member["scope"]).values()
+                        )
+                    )
+                    self.apply(Change(encode(member)))
+                return
             if len(members) > 1:
                 shared: dict[str, bytes] = {}
                 check(
