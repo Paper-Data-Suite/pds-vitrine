@@ -1,4 +1,4 @@
-"""Private B5 initial registration codec. No v1 registry dispatch."""
+"""Private B5 revisioned registration codec. No v1 registry dispatch."""
 
 from __future__ import annotations
 
@@ -26,6 +26,24 @@ class EvidenceContext:
     authority_revision: int
     recorded_at: datetime
     origin_kind: str
+    predecessor_revision: int | None = None
+    disposition: str = "active"
+
+    def original(self, i: RegistrationIntent) -> RegistrationIntent:
+        """A withdrawal retains the immediately preceding active object."""
+        return (
+            replace(i, revision=i.revision - 1)
+            if self.disposition == "withdrawn"
+            else i
+        )
+
+    def scope(self) -> tuple[str, str, str, ProfileRevisionRef]:
+        return (
+            self.portfolio_id,
+            self.portfolio_subject_id,
+            self.profile_binding_id,
+            self.profile_revision,
+        )
 
     def body(self, i: RegistrationIntent) -> dict[str, object]:
         for name in (
@@ -35,11 +53,17 @@ class EvidenceContext:
             "authority_id",
         ):
             require_identifier(getattr(self, name), name)
-        if i.revision != 1 or self.origin_kind not in (
+        previous = self.predecessor_revision
+        if i.revision == 1:
+            if previous is not None or self.disposition != "active":
+                raise ValueError("Initial registration must be active.")
+        elif type(previous) is not int or previous != i.revision - 1:
+            raise ValueError("Wrong evidence predecessor.")
+        if self.disposition not in ("active", "withdrawn") or self.origin_kind not in (
             "paper_scan",
             "supplied_document",
         ):
-            raise ValueError("Only initial independent registration is supported.")
+            raise ValueError("Invalid evidence origin or disposition.")
         if not isinstance(self.profile_revision, ProfileRevisionRef) or not isinstance(
             self.actor, ActorAttribution
         ):
@@ -50,8 +74,10 @@ class EvidenceContext:
             schema_version="2",
             record_type="local_evidence",
             id=i.evidence_id,
-            revision=1,
-            predecessor_ref=None,
+            revision=i.revision,
+            predecessor_ref=None
+            if previous is None
+            else dict(kind="local_evidence", id=i.evidence_id, revision=previous),
             scope=dict(
                 portfolio_id=self.portfolio_id,
                 portfolio_subject_id=self.portfolio_subject_id,
@@ -71,9 +97,9 @@ class EvidenceContext:
             attributed_subject_ref=dict(
                 kind="portfolio_subject", id=self.portfolio_subject_id
             ),
-            custody_token=i.custody_token,
+            custody_token=self.original(i).custody_token,
             registration_intent_id=i.transaction_id,
-            disposition="active",
+            disposition=self.disposition,
         )
 
     def bind(self, i: RegistrationIntent) -> RegistrationIntent:
@@ -110,6 +136,10 @@ def decode_evidence(
         authority_revision=authority["revision"],
         recorded_at=datetime.fromisoformat(body["recorded_at"]),
         origin_kind=body["origin_kind"],
+        disposition=body["disposition"],
+        predecessor_revision=None
+        if body["predecessor_ref"] is None
+        else body["predecessor_ref"]["revision"],
     )
 
     if ctx.bind(intent) != intent or canonical_json_bytes(

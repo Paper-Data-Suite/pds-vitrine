@@ -243,3 +243,284 @@ def test_no_legacy_fallback_from_staging(lab):
     (lab.root / ("vitrine-v2-stage-" + "b" * 32)).mkdir()
     with pytest.raises(ValueError):
         lab.route()
+
+
+@pytest.fixture
+def evidence_lab(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / ".synthetic-vitrine").write_bytes(b"fictional-only")
+    commit_record_batch(
+        root, make_improvement_graph().portfolio_subjects, expected_state_revision=None
+    )
+    return DesktopLab(root, "a" * 32, _inventory(root / "vitrine"), lambda phase: True)
+
+
+def permit(*args):
+    return True
+
+
+def revision(lab, n, payload=PDF, *, withdrawn=False, **changes):
+    from hashlib import sha256
+
+    rev, digest = lab.reopen()
+    ctx = replace(
+        CTX,
+        predecessor_revision=n - 1 or None,
+        disposition="withdrawn" if withdrawn else "active",
+        **changes,
+    )
+    i = ctx.bind(
+        replace(
+            BOUND,
+            revision=n,
+            request_id=f"op{n}",
+            transaction_id=f"{n:032x}",
+            expected_state_revision=rev,
+            expected_state_sha256=digest,
+            byte_length=len(payload),
+            sha256=sha256(payload).hexdigest(),
+        )
+    )
+    return ctx, i
+
+
+def place(lab, entry, payload=PDF, grant=permit):
+    ctx, i = entry
+    src = lab.root.parent / "fictional-inputs" / "paper.pdf"
+    src.parent.mkdir(exist_ok=True)
+    src.write_bytes(payload)
+    adapter = SyntheticCustody(
+        lab.root,
+        src,
+        i,
+        ctx,
+        grant,
+        lambda data, media: data == payload and media == "application/pdf",
+        desktop=True,
+    )
+    lab.append(None, ctx, adapter)
+    src.unlink()
+
+
+def original(lab, entry):
+    return lab.root / entry[1].paths(desktop=True)["original"]
+
+
+def test_correction_withdrawal_restart(lab):
+    lab.upgrade()
+    first = revision(lab, 1)
+    place(lab, first)
+    assert lab.read_current(*first, permit) == PDF
+    changed = PDF + b"\n"
+    second = revision(lab, 2, changed)
+    place(lab, second, changed)
+    assert original(lab, first).read_bytes() == PDF
+    assert original(lab, first) != original(lab, second)
+    restart = replace(lab, backup=dict(lab.backup))
+    assert restart.read_current(*second, permit) == changed
+    with pytest.raises(ValueError):
+        restart.read_current(*first, permit)
+    third = revision(lab, 3, changed, withdrawn=True)
+    restart.withdraw(*third, permit)
+    assert not original(lab, third).exists()
+    assert original(lab, second).read_bytes() == changed
+    assert lab.reconstruct() == (first, second, third)
+    lab.audit()
+    before = lab.reopen()
+    for entry in (first, second, third):
+        with pytest.raises(ValueError):
+            lab.read_current(*entry, permit)
+        receipt = lab.root / entry[1].paths(desktop=True)["receipt"]
+        assert lab.retry(*entry, permit) == receipt.read_bytes()
+    with pytest.raises(ValueError):
+        place(lab, revision(lab, 4))
+    assert lab.reopen() == before
+    assert _inventory(lab.root / "vitrine") == lab.backup
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "gap",
+        "scope",
+        "binding",
+        "authority",
+        "bytes",
+        "request",
+        "transaction",
+        "stale",
+        "missing_receipt",
+        "foreign",
+        "redirect",
+        "fork",
+    ],
+)
+def test_refuse_invalid_successor(evidence_lab, case):
+    lab = evidence_lab
+    lab.upgrade()
+    first = revision(lab, 1)
+    place(lab, first)
+    before = lab.reopen()
+    changes = {
+        "scope": dict(portfolio_subject_id="other"),
+        "binding": dict(profile_binding_id="other"),
+    }
+    ctx, i = revision(
+        lab, 3 if case == "gap" else 2, withdrawn=True, **changes.get(case, {})
+    )
+    if case == "fork":
+        ctx, i = revision(lab, 1)
+        i = replace(i, request_id="new_request", transaction_id="f" * 32)
+    if case == "bytes":
+        i = replace(i, sha256="a" * 64)
+    if case == "request":
+        i = replace(i, request_id=first[1].request_id)
+    if case == "transaction":
+        i = replace(i, transaction_id=first[1].transaction_id)
+    if case == "stale":
+        i = replace(i, expected_state_sha256="a" * 64)
+    if case == "missing_receipt":
+        (lab.root / first[1].paths(desktop=True)["receipt"]).unlink()
+    if case == "foreign":
+        (lab.target / "dossier/extra").write_bytes(b"unexpected")
+    if case == "redirect":
+        (lab.target / "dossier/redirect").symlink_to(lab.root)
+    i = ctx.bind(i)
+    with pytest.raises((ValueError, PermissionError, FileNotFoundError)):
+        if case == "fork":
+            place(lab, (ctx, i))
+        else:
+            lab.withdraw(
+                ctx,
+                i,
+                lambda c, intent, phase: (
+                    case != "authority" or phase != "commit_withdrawal"
+                ),
+            )
+    assert lab.reopen() == before and lab.reconstruct() == (first,)
+    assert original(lab, first).read_bytes() == PDF
+
+
+def test_withdrawal_receipt_repair_and_denied_retry(evidence_lab):
+    lab = evidence_lab
+    lab.upgrade()
+    first = revision(lab, 1)
+    place(lab, first)
+    for denied in ("preview", "read"):
+        with pytest.raises(PermissionError):
+            lab.read_current(*first, lambda c, i, p: p != denied)
+    entry = revision(lab, 2, withdrawn=True)
+    lab.withdraw(*entry, permit)
+    before = lab.reopen()
+    receipt = lab.root / entry[1].paths(desktop=True)["receipt"]
+    raw = receipt.read_bytes()
+    receipt.unlink()
+    with pytest.raises(FileNotFoundError):
+        lab.retry(*entry, permit)
+    assert lab.recover_receipt(entry[1])
+    assert lab.retry(*entry, permit) == raw
+    with pytest.raises(PermissionError):
+        lab.retry(*entry, lambda *_: False)
+    with pytest.raises(ValueError):
+        lab.retry(entry[0], replace(entry[1], sha256="b" * 64), permit)
+    assert lab.reopen() == before
+
+
+def test_late_denial_holds_original(evidence_lab):
+    import json
+
+    lab = evidence_lab
+    lab.upgrade()
+    before = lab.reopen()
+    first = revision(lab, 1)
+    with pytest.raises(PermissionError):
+        place(lab, first, grant=lambda i, phase: phase != "commit")
+    paths = first[1].paths(desktop=True)
+    hold = json.loads((lab.root / paths["hold"]).read_bytes())
+    assert hold["sha256"] == first[1].sha256 and hold["stage"] == "commit_denied"
+    assert original(lab, first).read_bytes() == PDF
+    assert lab.reopen() == before and not (lab.root / paths["receipt"]).exists()
+    with pytest.raises(ValueError):
+        lab.audit()
+    with pytest.raises(ValueError):
+        lab.read_current(*first, permit)
+    with pytest.raises(ValueError):
+        lab.recover_receipt(first[1])
+
+
+def test_pointer_change_during_staging(evidence_lab):
+    lab = evidence_lab
+    lab.upgrade()
+    first = revision(lab, 1)
+
+    def race(i, phase):
+        if phase == "publish":
+            (lab.target / "state/current.json").write_bytes(b"changed")
+        return True
+
+    with pytest.raises(ValueError):
+        place(lab, first, grant=race)
+    assert not original(lab, first).exists()
+
+
+def test_lock_cleanup_after_commit(evidence_lab, monkeypatch):
+    from vitrine.storage.paths import write_lock_path
+
+    lab = evidence_lab
+    lab.upgrade()
+    entry = revision(lab, 1)
+    lock = write_lock_path(lab.root)
+    unlink = Path.unlink
+    saved = []
+
+    def interrupted(path, *args, **kwargs):
+        if path == lock:
+            saved.append(lock.read_bytes())
+            raise OSError("Simulated lock cleanup failure")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", interrupted)
+        with pytest.raises(OSError, match="Simulated lock cleanup"):
+            place(lab, entry)
+    receipt = lab.root / entry[1].paths(desktop=True)["receipt"]
+    assert receipt.is_file() and saved == [lock.read_bytes()]
+    with pytest.raises(FileExistsError):
+        lab.retry(*entry, permit)
+    # Only this isolated test owns the interrupted writer and its exact stale lock.
+    assert saved == [lock.read_bytes()]
+    lock.unlink()
+    assert lab.retry(*entry, permit) == receipt.read_bytes()
+    assert lab.reconstruct() == (entry,)
+
+
+@pytest.mark.parametrize("invalid", [None, True, 0, 2, "1"])
+def test_strict_predecessor(invalid):
+    with pytest.raises(ValueError):
+        replace(CTX, predecessor_revision=invalid).bind(replace(BOUND, revision=2))
+
+
+def test_failed_receipt_write_after_pointer(evidence_lab, monkeypatch):
+    lab = evidence_lab
+    lab.upgrade()
+    first = revision(lab, 1)
+    place(lab, first)
+    second = revision(lab, 2, PDF + b"\n")
+
+    def interrupted(self, raw):
+        raise OSError("Simulated receipt failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(SyntheticCustody, "persist_receipt", interrupted)
+        with pytest.raises(OSError, match="Simulated receipt failure"):
+            place(lab, second, PDF + b"\n")
+    assert lab.reconstruct() == (first, second)
+    before = lab.reopen()
+    with pytest.raises(FileNotFoundError):
+        lab.read_current(*second, permit)
+    assert lab.recover_receipt(second[1])
+    assert lab.reopen() == before
+    assert lab.read_current(*second, permit) == PDF + b"\n"
+    with pytest.raises(ValueError):
+        lab.read_current(*first, permit)

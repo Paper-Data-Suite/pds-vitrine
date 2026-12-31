@@ -42,6 +42,39 @@ def _check(ok: bool) -> None:
         raise ValueError("Unverified transition or divergent history.")
 
 
+Entry = tuple[EvidenceContext, RegistrationIntent]
+Grant = Callable[[EvidenceContext, RegistrationIntent, str], bool]
+
+
+def _advance(
+    heads: dict[str, Entry], ctx: EvidenceContext, i: RegistrationIntent
+) -> None:
+    previous = heads.get(i.evidence_id)
+    if previous is None:
+        _check(i.revision == 1 and ctx.disposition == "active")
+    else:
+        old, prior = previous
+        _check(
+            old.disposition == "active"
+            and old.scope() == ctx.scope()
+            and i.revision == prior.revision + 1
+            and ctx.recorded_at >= old.recorded_at
+        )
+        if ctx.disposition == "withdrawn":
+            _check(
+                (ctx.origin_kind, i.media_type, i.byte_length, i.sha256)
+                == (old.origin_kind, prior.media_type, prior.byte_length, prior.sha256)
+            )
+    heads[i.evidence_id] = (ctx, i)
+
+
+def _allow(
+    grant: Grant, ctx: EvidenceContext, i: RegistrationIntent, phase: str
+) -> None:
+    if grant(ctx, i, phase) is not True:
+        raise PermissionError("Evidence operation denied.")
+
+
 def _hash(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
@@ -282,18 +315,20 @@ class DesktopLab:
     ) -> tuple[int, str]:
         rev, digest, active = self.boundary(self.target)
         _exact(self.control / "active.json", active)
-        seen = set()
+        heads: dict[str, Entry] = {}
         for ctx, i in history:
             _check(
                 ctx.bind(i) == i
-                and i.evidence_id not in seen
                 and (rev, digest)
                 == (i.expected_state_revision, i.expected_state_sha256)
             )
-            seen.add(i.evidence_id)
+            _advance(heads, ctx, i)
             paths = i.paths(desktop=True)
             _exact(self.root / paths["intent"], i.encode())
-            data = _read(self.root / paths["original"], i.byte_length + 1)[0]
+            data = _read(
+                self.root / ctx.original(i).paths(desktop=True)["original"],
+                i.byte_length + 1,
+            )[0]
             _check(len(data) == i.byte_length and _hash(data) == i.sha256)
             body = self._successor(ctx, i)
             rev += 1
@@ -318,6 +353,7 @@ class DesktopLab:
         )
         history = []
         requests = set()
+        transactions = set()
         for n in range(first + 1, end + 1):
             raw = _read(revisions / f"{n}.json", 65537)[0]
             body = json.loads(raw)["added_records"][0]
@@ -326,8 +362,10 @@ class DesktopLab:
             intent = RegistrationIntent.decode(_read(path, 16385)[0])
             _check(
                 intent.transaction_id == transaction
+                and transaction not in transactions
                 and intent.request_id not in requests
             )
+            transactions.add(transaction)
             requests.add(intent.request_id)
             ctx = decode_evidence(body, intent)
             history.append((ctx, intent))
@@ -429,45 +467,187 @@ class DesktopLab:
                 and adapter.paths
                 == {k: self.root / p for k, p in i.paths(desktop=True).items()}
             )
-            _check(not list(self.root.glob("vitrine-v2-stage-*")))
-            actual = self._history()
+            _check(ctx.disposition == "active")
+            actual = self._verified_history()
             _check(history is None or history == actual)
-            history = actual
-            _check(len(history) < 10000)
-            _check(
-                all(
-                    old.evidence_id != i.evidence_id and old.request_id != i.request_id
-                    for _, old in history
-                )
-            )
-            rev, digest = self._verify(history)
-            _check(not (self.target / f"state/revisions/{rev + 1}.json").exists())
-            _check(not adapter.paths["receipt"].exists())
+            rev, digest = self._new_entry(actual, ctx, i)
             reg = Registration(i, adapter, True)
             reg.prepare(self.root, rev, digest, [ctx.body(i)])
-            reg.publish(self.root)
-            body = self._successor(ctx, i)
-            path = self.target / f"state/revisions/{rev + 1}.json"
-            _exclusive(path, body)
-            self._verify(history)
-            _exact(path, body)
 
-            temporary = self.target / "state" / ("pending-" + i.transaction_id)
-            _exclusive(
-                temporary,
-                encode(
-                    dict(
-                        schema_version="2",
-                        state_revision=rev + 1,
-                        state_sha256=_hash(body),
-                    )
-                ),
-            )
-            adapter.authorize(self.root, i, "commit")
-            self.baseline()
-            with _parent(temporary) as parent:
-                os.replace(
-                    temporary.name, "current.json", src_dir_fd=parent, dst_dir_fd=parent
+            def still_current() -> None:
+                _check(self._verify(actual) == (rev, digest))
+                _check(
+                    not os.path.lexists(self.target / f"state/revisions/{rev + 1}.json")
                 )
-            _sync(self.target / "state")
-            reg.finish(*self._verify(history + ((ctx, i),)))
+
+            reg.publish(self.root, before_publish=still_current)
+
+            def confirm() -> None:
+                try:
+                    adapter.authorize(self.root, i, "commit")
+                except PermissionError:
+                    self._hold(i)
+                    raise
+
+            reg.finish(*self._commit_entry(actual, ctx, i, confirm))
+
+    def _hold(self, i: RegistrationIntent) -> None:
+        paths = i.paths(desktop=True)
+        data, identity = _read(self.root / paths["original"], i.byte_length + 1)
+        _check(len(data) == i.byte_length and _hash(data) == i.sha256)
+        _exact(self.root / paths["intent"], i.encode())
+        _exclusive(
+            self.root / paths["hold"],
+            encode(
+                dict(
+                    schema_version="2",
+                    kind="registration_hold",
+                    intent_sha256=_hash(i.encode()),
+                    custody_token=i.custody_token,
+                    identity=list(identity),
+                    sha256=i.sha256,
+                    stage="commit_denied",
+                )
+            ),
+        )
+
+    def _audit(self, history: tuple[Entry, ...]) -> None:
+        """Reject unaccounted custody entries. Never promote an orphan to a record."""
+        base = self.target / "dossier"
+        allowed: set[Path] = set()
+        for ctx, i in history:
+            paths = i.paths(desktop=True)
+            allowed.update(self.root / paths[key] for key in ("intent", "receipt"))
+            if ctx.disposition == "active":
+                allowed.add(self.root / paths["original"])
+                allowed.add((self.root / paths["stage"]).parent)
+            self._receipt(ctx, i)
+        if not os.path.lexists(base):
+            _check(not history)
+            return
+        _check(base.is_dir() and not base.is_symlink())
+        for path in tuple(allowed):
+            for parent in path.relative_to(base).parents:
+                allowed.add(base / parent)
+        for folder, dirs, files in os.walk(base, followlinks=False, onerror=_fail):
+            for name in dirs + files:
+                child = Path(folder) / name
+                _check(child in allowed and not child.is_symlink())
+                if name in files:
+                    _check(child.is_file() and child.parent.parent.name != "staging")
+
+    def audit(self) -> None:
+        with self.locked():
+            self._audit(self._verified_history())
+
+    def _new_entry(
+        self, history: tuple[Entry, ...], ctx: EvidenceContext, i: RegistrationIntent
+    ) -> tuple[int, str]:
+        self._audit(history)
+        _check(len(history) < 10000 and ctx.bind(i) == i)
+        _check(
+            all(
+                old.request_id != i.request_id
+                and old.transaction_id != i.transaction_id
+                for _, old in history
+            )
+        )
+        _advance({old.evidence_id: (c, old) for c, old in history}, ctx, i)
+        current = self._verify(history)
+        _check(current == (i.expected_state_revision, i.expected_state_sha256))
+        for path in i.paths(desktop=True).values():
+            _check(not os.path.lexists(self.root / path))
+        return current
+
+    def _commit_entry(
+        self,
+        history: tuple[Entry, ...],
+        ctx: EvidenceContext,
+        i: RegistrationIntent,
+        confirm: Callable[[], None],
+    ) -> tuple[int, str]:
+        rev = i.expected_state_revision
+        self._verify(history)
+        paths = i.paths(desktop=True)
+        _exact(self.root / paths["intent"], i.encode())
+        original = self.root / ctx.original(i).paths(desktop=True)["original"]
+        _check(_hash(_read(original, i.byte_length + 1)[0]) == i.sha256)
+        body = self._successor(ctx, i)
+        path = self.target / f"state/revisions/{rev + 1}.json"
+        temporary = self.target / "state" / ("pending-" + i.transaction_id)
+        pointer = encode(
+            dict(schema_version="2", state_revision=rev + 1, state_sha256=_hash(body))
+        )
+        # Keep the immutable revision slot free if final authorization is refused.
+        confirm()
+        self._verify(history)
+        _exact(self.root / paths["intent"], i.encode())
+        data = _read(original, i.byte_length + 1)[0]
+        _check(len(data) == i.byte_length and _hash(data) == i.sha256)
+        _exclusive(path, body)
+        _exclusive(temporary, pointer)
+        _exact(path, body)
+        _exact(temporary, pointer)
+        with _parent(temporary) as parent:
+            os.replace(
+                temporary.name, "current.json", src_dir_fd=parent, dst_dir_fd=parent
+            )
+        _sync(self.target / "state")
+        return self._verify(history + ((ctx, i),))
+
+    def withdraw(
+        self, ctx: EvidenceContext, i: RegistrationIntent, grant: Grant
+    ) -> None:
+        """Append a terminal disposition under the same lock without copying bytes."""
+        with self.locked():
+            _check(ctx.disposition == "withdrawn")
+            _allow(grant, ctx, i, "withdraw")
+            history = self._verified_history()
+            self._new_entry(history, ctx, i)
+            paths = i.paths(desktop=True)
+            _exclusive(self.root / paths["intent"], i.encode())
+            revision, digest = self._commit_entry(
+                history, ctx, i, lambda: _allow(grant, ctx, i, "commit_withdrawal")
+            )
+            _exclusive(self.root / paths["receipt"], receipt_bytes(i, revision, digest))
+
+    def read_current(
+        self, ctx: EvidenceContext, i: RegistrationIntent, grant: Grant
+    ) -> bytes:
+        """Return only the requested active head after a fresh scope-specific decision."""
+        with self.locked():
+            _allow(grant, ctx, i, "preview")
+            history = self._verified_history()
+            head = next(
+                (
+                    entry
+                    for entry in reversed(history)
+                    if entry[1].evidence_id == i.evidence_id
+                ),
+                None,
+            )
+            _check(head == (ctx, i) and ctx.disposition == "active")
+            self._audit(history)
+            _allow(grant, ctx, i, "read")
+            self._verify(history)
+            self._audit(history)
+            data = _read(
+                self.root / i.paths(desktop=True)["original"], i.byte_length + 1
+            )[0]
+            _check(len(data) == i.byte_length and _hash(data) == i.sha256)
+            return data
+
+    def _receipt(self, ctx: EvidenceContext, i: RegistrationIntent) -> bytes:
+        receipt = receipt_bytes(
+            i, i.expected_state_revision + 1, _hash(self._successor(ctx, i))
+        )
+        _exact(self.root / i.paths(desktop=True)["receipt"], receipt)
+        return receipt
+
+    def retry(self, ctx: EvidenceContext, i: RegistrationIntent, grant: Grant) -> bytes:
+        """Confirm a past operation only. Never republish or grant content access."""
+        with self.locked():
+            _allow(grant, ctx, i, "retry")
+            history = self._verified_history()
+            _check((ctx, i) in history and ctx.bind(i) == i)
+            return self._receipt(ctx, i)

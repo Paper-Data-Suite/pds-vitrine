@@ -143,3 +143,55 @@ foundational graph view.
 ## Portfolio Profile policy state
 
 Canonical storage validates the supplemental Profile policy projection in addition to the foundational graph and Portfolio Subject identity state. Profile lifecycle, Binding, overlay, and migration decisions therefore receive the same expected-state and append-preserving guarantees as other Vitrine canonical records.
+
+## C23 · Correcting and withdrawing local dossier evidence
+
+The [B5 contract](../design/dossier-b1-records.md) governs this experiment.
+Only the private Linux desktop lab supports the following lifecycle. It requires
+a marked fictional workspace, trusted private directories, a verified baseline
+and a quiescent writer. No production menu, v1 registry or deployment migration
+uses these methods.
+
+| Operation | Durable effect | Subsequent use |
+|---|---|---|
+| Register | Revision 1, an independent owned original and receipt | The exact active revision may be read with fresh permission. |
+| Correct | A new revision with its own original and immediate predecessor | Earlier originals remain available to internal integrity checks. A stale request cannot silently follow a correction. |
+| Withdraw | A new disposition referencing the preceding original's custody token | All revisions of the identity are blocked from new content reads. No bytes are copied or deleted. |
+| Retry | Read back an exact committed receipt | No new revision or permission. |
+| Recover a missing receipt | Reconstruct the receipt from verified reachable history and owned bytes under the writer lock | A conflicting receipt is preserved and requires investigation. |
+
+### Writer and recovery boundaries
+
+The writer and replay both enforce a single contiguous chain per evidence ID.
+Every successor keeps its portfolio, subject, binding and profile revision.
+Withdrawal also preserves origin, media type, length and digest. In this lab a
+withdrawal is terminal. Register any subsequently authorized evidence under a
+fresh identity. The source and all prior originals remain unchanged.
+
+Before publishing a staged original, the adapter checks permission and source
+stability and the writer checks the expected state again. Final permission
+precedes allocating the immutable state revision. A late permission denial
+after publication records a hold against the exact intent, object identity and
+digest. A hold restricts the object in place. Never infer a registration from
+a file, even if writing the hold itself failed.
+
+Use `DesktopLab.audit()` for strict inventory and receipt checks. Unexplained
+entries, redirects, leftover staged files, missing receipts or quarantine
+require review before new writes or ordinary reads. `reconstruct()` is an
+internal chain inspection used during recovery and does not grant content
+access. `read_current()` checks exact context and intent, active head, live
+permission, history, inventory and bytes. Receipt recovery does not reactivate
+withdrawn work. A leftover lock requires separate inspection. There is no
+automatic stale lock removal or orphan adoption.
+
+### Remaining integration
+
+The lab checks scope continuity, not live institutional enrollment or initial
+profile admission. Its grant and media-inspection callbacks are synthetic.
+The operational record registry, institutional profile and identity checks,
+independent bounded media validation, association and review invalidation,
+downstream export enforcement, native Windows custody and administrative
+repair remain separate work. Existing external copies cannot be revoked by
+this lab.
+
+Run `python -m pytest tests/test_desktop_lab.py tests/test_dossier_registration.py tests/test_local_custody.py tests/test_registration_commit.py` in a disposable Linux development environment.

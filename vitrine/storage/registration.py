@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -47,8 +48,12 @@ class Registration:
         self.custody.authorize(root, i, "prepare")
         self.custody.persist_intent(i.encode())
 
-    def publish(self, root: Path) -> None:
+    def publish(
+        self, root: Path, *, before_publish: Callable[[], None] | None = None
+    ) -> None:
         self.custody.authorize(root, self.intent, "publish")
+        if before_publish is not None:
+            before_publish()
         self.custody.publish_staged_no_replace()
         self.verify()
 

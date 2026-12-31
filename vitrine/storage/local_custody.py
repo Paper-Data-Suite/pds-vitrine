@@ -100,6 +100,7 @@ class SyntheticCustody:
         if (
             source.parent != root.parent / "fictional-inputs"
             or source.is_relative_to(root)
+            or context.disposition != "active"
             or context.bind(intent) != intent
         ):
             raise ValueError("Independent fictional input and bound metadata required.")
