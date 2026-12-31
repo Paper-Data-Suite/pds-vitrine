@@ -11,8 +11,14 @@ from vitrine.storage import load_current_records
 from vitrine.teacher_session import TeacherSession
 
 
-def visit(root, *answers, decide=permit, dependencies=None):
-    session = TeacherSession(root, lambda: LOGIN, decide, clock=lambda: 100)
+def visit(root, *answers, decide=permit, dependencies=None, packet_directory=None):
+    session = TeacherSession(
+        root,
+        lambda: LOGIN,
+        decide,
+        clock=lambda: 100,
+        packet_directory=packet_directory,
+    )
     stream = StringIO()
     it = iter(answers)
     prompts = []

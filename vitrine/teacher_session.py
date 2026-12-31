@@ -73,11 +73,13 @@ class TeacherSession:
         decide: Callable[[Request], Decision],
         *,
         clock: Callable[[], float] = time,
+        packet_directory: Path | None = None,
     ):
         self._root = root.resolve(strict=True)
         self._current = current
         self._decide = decide
         self._clock = clock
+        self._packet_directory = packet_directory
         self._shared: dict[tuple[PortfolioSetupProfileChoice, str], str] = {}
         self._used: set[str] = set()
         try:

@@ -165,3 +165,122 @@ def test_denied_previews_and_stale_roster(root, monkeypatch):
     )
     assert "No changes saved" in log
     assert f.observe_state_revision(root) == before
+
+
+PACK = ("all", "1", "8")
+
+
+@pytest.fixture(scope="module")
+def completed(template, tmp_path_factory):
+    root = shutil.copytree(template, tmp_path_factory.mktemp("copies") / "workspace")
+    log, _ = visit(root, *BUILD, dependencies=DEPS)
+    assert "3 verified" in log, log
+    return root
+
+
+@pytest.fixture
+def copies(completed, tmp_path):
+    folder = tmp_path / "private"
+    folder.mkdir(mode=0o700)
+    return shutil.copytree(completed, tmp_path / "workspace"), folder
+
+
+def test_packet(copies):
+    from zipfile import ZipFile
+
+    from vitrine.models import PortfolioPresentationArtifact
+
+    root, folder = copies
+    before = f.load_current_records(root)
+    log, _ = visit(
+        root, *PACK, "all", "d", "PREPARE PACKETS", "q", packet_directory=folder
+    )
+    assert "3 copies verified" in log and "Copy-001.pdf" in log, log
+    (path,) = folder.iterdir()
+    with ZipFile(path) as archive:
+        assert archive.namelist() == [
+            "Class-01/Copy-001.pdf",
+            "Class-02/Copy-001.pdf",
+            "Class-02/Copy-002.pdf",
+        ]
+        pdfs = {
+            i.portfolio_id: (
+                root / "vitrine" / i.printable_pdf_relative_path
+            ).read_bytes()
+            for i in before
+            if isinstance(i, PortfolioPresentationArtifact)
+        }
+        assert [archive.read(p) for p in archive.namelist()] == [
+            pdfs[k] for k in ("portfolio_second", "portfolio_00107", "portfolio_00421")
+        ]
+    assert f.load_current_records(root) == before
+
+
+def test_packet_no_access(copies):
+    root, folder = copies
+    log, _ = visit(root, *PACK, "q")
+    assert "private print folder" in log
+
+    def hide(req):
+        if req.action == "preview_packet":
+            return replace(permit(req), allowed=False)
+        return permit(req)
+
+    log, _ = visit(root, *PACK, "q", packet_directory=folder, decide=hide)
+    assert (
+        "Access unavailable" in log
+        and "No verified copies" in log
+        and "edition 1" not in log
+    )
+    assert not list(folder.iterdir())
+
+
+def test_packet_revoked(copies):
+    root, folder = copies
+    events = []
+
+    def revoke(req):
+        if req.action == "prepare_packet":
+            events.append(req.edit)
+            assert req.edit.destination == folder and req.edit.edition == 1
+            if len(events) == 2:
+                return replace(permit(req), allowed=False)
+        return permit(req)
+
+    log, _ = visit(
+        root, *PACK, "1", "PREPARE PACKETS", "q", packet_directory=folder, decide=revoke
+    )
+    assert "Packet preparation stopped" in log, log
+    assert len(events) == 2 and not list(folder.iterdir())
+
+
+def test_packet_corrupt_copy(copies):
+    from vitrine.models import PortfolioPresentationArtifact
+
+    root, folder = copies
+    bad = next(
+        x
+        for x in f.load_current_records(root)
+        if isinstance(x, PortfolioPresentationArtifact)
+        and x.portfolio_id == "portfolio_second"
+    )
+    (root / "vitrine" / bad.printable_pdf_relative_path).write_bytes(b"broken")
+    log, _ = visit(root, *PACK, "", "q", packet_directory=folder)
+    assert "Check portfolio individually" in log and "3. english10_p2" not in log, log
+    assert not list(folder.iterdir())
+
+
+def test_packet_reject_workspace_and_redirect(tmp_path):
+    from vitrine.group_packets import _folder
+
+    root = tmp_path / "workspace"
+    root.mkdir(mode=0o700)
+    with pytest.raises(ValueError):
+        _folder(root, root)
+    link = tmp_path / "redirect"
+    try:
+        link.symlink_to(root, target_is_directory=True)
+    except OSError:
+        pytest.skip("Directory links unavailable")
+    with pytest.raises(ValueError):
+        _folder(root, link)

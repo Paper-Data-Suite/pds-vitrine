@@ -445,15 +445,17 @@ def run_group(
             say("5. Check readiness and next steps")
             say("6. Add selected work to a portfolio section")
             say("7. Build or update student editions")
+            say("8. Prepare class print packets")
             action = pick("Choose an action, B for classes or Q to quit: ")
             if not action:
                 return
-            if action in ("4", "5", "6", "7"):
+            if action in ("4", "5", "6", "7", "8"):
                 review_group(
                     session,
                     group,
                     profile,
-                    readiness=action in ("5", "7"),
+                    readiness=action in ("5", "7", "8"),
+                    packing=action == "8",
                     building=action == "7",
                     dependencies=dependencies,
                     placing=action == "6",

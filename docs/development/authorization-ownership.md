@@ -161,3 +161,17 @@ The trusted launcher supplies workflow dependencies to the menu. The default unr
 The single-class preparation rules exclude ambiguous student audiences, missing freezes, warnings, excluded content and unresolved obligations. Group confirmation checks the reviewed state, rosters and permissions before starting. Each build prepares again against the expected revision, compares the reviewed plan using the single-class rules and requests fresh permission for the actual plan. A verified save advances the expected revision. The individual execution path can leave durable intermediate records on failure. Earlier successes are preserved and the remaining queue stops.
 
 Run `python -m pytest tests/test_group_editions.py` for synthetic multi-class coverage with overlapping student identifiers, interrupted builds and retry, update filtering, permission checks and roster drift.
+
+## C22 · Prepare class print packets
+
+Choose **8. Prepare class print packets** after building student editions. Review the exceptions by class. Choose **ALL** or individual numbers. Press **D** to see which copy belongs to each student. Enter cancels. **PREPARE PACKETS** saves a teacher-only ZIP in the configured private folder. The confirmation maps each numbered folder to its class and school year. PDFs stay separate and follow roster order, even when numbers are entered out of order. No student names or identifiers are added to filenames.
+
+**Keep the entire ZIP private.** The PDFs contain student information. This is an unencrypted local working copy. It does not send files, start a print job, grant permission to distribute, record delivery or change an edition. Follow the school's retention policy for the ZIP and any extracted copies.
+
+The trusted launcher supplies an existing private `packet_directory` to `TeacherSession`. It must be outside the workspace, dedicated to the authorized teacher, free of links and redirects, and on a filesystem supporting hard links. The launcher is responsible for local storage, Windows ACLs and excluding shared or synchronized locations. POSIX checks also require owner-only access. No arbitrary folder prompt or automatic download fallback is provided.
+
+In addition to readiness access, authorize `review_packets` per class, `preview_packet` per student and `prepare_packet` for each chosen copy. The teacher-only request binds the exact class, year, student, setup, portfolio, binding, presentation, student audience context, series, edition, PDF digest and destination. Only one matching student presentation of the exact current working composition qualifies. Changed portfolios, ambiguous editions, incomplete presentations and failed PDF checks stay out of the ready list.
+
+The review checks PDF bytes. After confirmation Vitrine verifies each selected presentation against its snapshot and export, checks the PDF again, then reads back the ZIP and checks every entry. A final access, roster and revision check precedes publication without overwrite. The staging file is removed on normal exit and handled failures. After a crash check the private folder for incomplete .partial files before retrying. Packet preparation does not provide managed institutional handoff or its history.
+
+Run `python -m pytest tests/test_group_editions.py -k packet` with synthetic data for the packet checks.

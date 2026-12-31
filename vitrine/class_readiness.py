@@ -144,6 +144,10 @@ def readiness(
 
 
 def describe_context(root: Path, context: _Context) -> Readiness:
+    return inspect_context(root, context)[0]
+
+
+def inspect_context(root: Path, context: _Context) -> tuple[Readiness, PortfolioCompletionProjection]:
     pid = context.portfolio.portfolio_id
     records = context.records
     curation = context.curation
@@ -160,4 +164,4 @@ def describe_context(root: Path, context: _Context) -> Readiness:
     return replace(
         describe(working, status),
         title=context.portfolio.title_snapshot or "Untitled",
-    )
+    ), status

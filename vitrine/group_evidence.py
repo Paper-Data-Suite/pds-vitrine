@@ -6,7 +6,7 @@ from typing import TextIO
 
 from vitrine.class_batch import Batch, ReviewChanged, same_roster
 from vitrine.class_edits import Edit, _Gate
-from vitrine.class_readiness import describe_context
+from vitrine.class_readiness import inspect_context
 from vitrine.class_reflections import select
 from vitrine.curation_services import (
     CurationWorkflowError,
@@ -21,6 +21,7 @@ from vitrine.curation_services import (
     _validated_projections,
 )
 from vitrine.group_editions import BuildChoice, build_group, prepare_choice
+from vitrine.group_packets import PacketItem, packet_item, prepare_packets
 from vitrine.identity_state import collect_identity_state_issues, project_identity_state
 from vitrine.menu_interactions import confirm_exact_phrase
 from vitrine.menu_types import ClearFunction, InputFunction
@@ -52,6 +53,7 @@ def review_group(
     group: tuple[tuple[str, str], ...],
     profile: PortfolioSetupProfileChoice,
     *,
+    packing: bool = False,
     building: bool = False,
     dependencies: VitrineWorkflowDependencies | None = None,
     readiness: bool,
@@ -82,6 +84,12 @@ def review_group(
             "Building is unavailable. Check portfolio permissions. Choose 5 to review readiness."
         )
         return
+    packets: list[PacketItem] = []
+    if packing:
+        heading = "Prepare class print packets"
+        if session._packet_directory is None:
+            say("A private print folder is required. Choose 5 to check readiness.")
+            return
     editions: list[BuildChoice] = []
     if not readiness:
         sections = tuple(s for s in profile.sections if s.obligation != "prohibited")
@@ -129,10 +137,10 @@ def review_group(
                 window=window,
             ):
                 return False
-            if building and not session._decision(
+            if (building or packing) and not session._decision(
                 c,
                 y,
-                "review_editions",
+                "review_packets" if packing else "review_editions",
                 at,
                 tuple(r.student_id for r in rows),
                 profile=profile,
@@ -227,7 +235,27 @@ def review_group(
                     continue
                 visible.append((ref, "portfolio_readiness", detail))
                 try:
-                    status = describe_context(root, ctx)
+                    status, completion = inspect_context(root, ctx)
+                    if packing and status.complete:
+                        packet = packet_item(
+                            session._packet_directory,
+                            ref,
+                            name,
+                            detail,
+                            completion,
+                            records,
+                        )
+                        if packet is None:
+                            reasons["Check student copy individually"].append(name)
+                            continue
+                        if not permit(ref, "preview_packet", packet.edit):
+                            reasons["Access unavailable"].append("")
+                            continue
+                        visible.append((ref, "preview_packet", packet.edit))
+                        packet.checked_pdf(root)
+                        packets.append(packet)
+                        reasons["Ready for packet"].append(name)
+                        continue
                     if building and dependencies and status.buildable:
                         choice = prepare_choice(
                             root,
@@ -366,12 +394,29 @@ def review_group(
                 "One match",
                 "Choose one",
                 "Already placed",
+                "Ready for packet",
                 "Complete",
                 "Ready to build",
                 "Ready to update",
                 "Access unavailable",
             ):
                 say("    " + ", ".join(names))
+    if packing:
+
+        def authorize_packets(items: tuple[PacketItem, ...]) -> None:
+            refresh()
+            if (
+                not all(permit(i.ref, "prepare_packet", i.edit) for i in items)
+                or not batch.valid()
+                or not unchanged()
+                or load_current_records_with_state(root)[0] != state
+            ):
+                raise ReviewChanged
+
+        prepare_packets(
+            root, tuple(packets), refresh, authorize_packets, read, output, clear_fn
+        )
+        return
     if building and dependencies:
 
         def authorize(choice: BuildChoice, at: int, preview_only: bool) -> bool:
