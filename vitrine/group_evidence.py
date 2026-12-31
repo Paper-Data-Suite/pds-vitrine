@@ -1,7 +1,7 @@
 """Shared evidence choices and read-only next steps for authenticated classes."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TextIO
 
 from vitrine.class_batch import Batch, ReviewChanged, same_roster
@@ -20,6 +20,7 @@ from vitrine.curation_services import (
     _require_fresh_selection_intent,
     _validated_projections,
 )
+from vitrine.group_editions import BuildChoice, build_group, prepare_choice
 from vitrine.identity_state import collect_identity_state_issues, project_identity_state
 from vitrine.menu_interactions import confirm_exact_phrase
 from vitrine.menu_types import ClearFunction, InputFunction
@@ -33,6 +34,7 @@ from vitrine.portfolio_setup import PortfolioSetupProfileChoice, _choices
 from vitrine.storage import VitrineStorageError, load_current_records_with_state
 from vitrine.subject_services import list_roster_students
 from vitrine.teacher_session import TeacherSession
+from vitrine.workflow_context import VitrineWorkflowDependencies
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ def review_group(
     group: tuple[tuple[str, str], ...],
     profile: PortfolioSetupProfileChoice,
     *,
+    building: bool = False,
+    dependencies: VitrineWorkflowDependencies | None = None,
     readiness: bool,
     placing: bool,
     read: InputFunction,
@@ -72,7 +76,13 @@ def review_group(
     operation = "place_evidence" if placing else "select_evidence"
     preview = "preview_" + operation
     section = ""
-    heading = "Portfolio readiness"
+    heading = "Build or update student editions" if building else "Portfolio readiness"
+    if building and (dependencies is None or not dependencies.snapshot_gate_configured):
+        say(
+            "Building is unavailable. Check portfolio permissions. Choose 5 to review readiness."
+        )
+        return
+    editions: list[BuildChoice] = []
     if not readiness:
         sections = tuple(s for s in profile.sections if s.obligation != "prohibited")
         for i, s in enumerate(sections, 1):
@@ -101,19 +111,29 @@ def review_group(
     def unchanged() -> bool:
         return all(same_roster(root, c, y, rows) for (c, y), rows in rosters.items())
 
-    def scope() -> bool:
+    def scope(at: int = revision) -> bool:
         for (c, y), rows in rosters.items():
-            if not session._decision(c, y, "list_class", revision, window=window):
+            if not session._decision(c, y, "list_class", at, window=window):
                 return False
             if not session._decision(
-                c, y, "list_setup", revision, profile=profile, window=window
+                c, y, "list_setup", at, profile=profile, window=window
             ):
                 return False
             if not session._decision(
                 c,
                 y,
                 "review_readiness" if readiness else "review_" + operation,
-                revision,
+                at,
+                tuple(r.student_id for r in rows),
+                profile=profile,
+                window=window,
+            ):
+                return False
+            if building and not session._decision(
+                c,
+                y,
+                "review_editions",
+                at,
                 tuple(r.student_id for r in rows),
                 profile=profile,
                 window=window,
@@ -121,12 +141,14 @@ def review_group(
                 return False
         return True
 
-    def permit(ref: ClassQualifiedStudentRef, action: str, edit: Edit) -> str | None:
+    def permit(
+        ref: ClassQualifiedStudentRef, action: str, edit: Edit, at: int = revision
+    ) -> str | None:
         return session._decision(
             ref.class_id,
             ref.school_year,
             action,
-            revision,
+            at,
             (ref.student_id,),
             edit=edit,
             profile=profile,
@@ -206,6 +228,22 @@ def review_group(
                 visible.append((ref, "portfolio_readiness", detail))
                 try:
                     status = describe_context(root, ctx)
+                    if building and dependencies and status.buildable:
+                        choice = prepare_choice(
+                            root,
+                            ref,
+                            row,
+                            detail,
+                            status,
+                            revision,
+                            dependencies,
+                            permit,
+                        )
+                        if choice is None:
+                            reasons["Review build options individually"].append(name)
+                            continue
+                        editions.append(choice)
+                        visible.append((ref, "preview_edition", choice.edit))
                     reasons[status.action].append(name)
                 except (ValueError, RuntimeError, OSError, VitrineStorageError):
                     reasons["Check portfolio individually"].append(name)
@@ -334,6 +372,41 @@ def review_group(
                 "Access unavailable",
             ):
                 say("    " + ", ".join(names))
+    if building and dependencies:
+
+        def authorize(choice: BuildChoice, at: int, preview_only: bool) -> bool:
+            ref = choice.ref
+            if not scope(at) or not permit(
+                ref, "portfolio_readiness", choice.detail, at
+            ):
+                return False
+            if preview_only:
+                edit = replace(
+                    choice.edit, operation="preview_edition", content_sha256=None
+                )
+                if not permit(ref, "preview_edition", edit, at):
+                    return False
+            elif not (
+                permit(ref, "preview_edition", choice.edit, at)
+                and permit(ref, "build_edition", choice.edit, at)
+            ):
+                return False
+            return unchanged() and batch.valid()
+
+        build_group(
+            root,
+            tuple(editions),
+            revision,
+            actor,
+            dependencies,
+            refresh,
+            authorize,
+            batch.begin,
+            read,
+            output,
+            clear_fn,
+        )
+        return
     if readiness:
         say(
             "Read only. Selected work still needs placement before it can appear in a portfolio."

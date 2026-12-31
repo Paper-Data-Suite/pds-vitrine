@@ -197,7 +197,10 @@ def run_menu(
     session_interactive = teacher_handoff.interactive_session(stream) if interactive is None else interactive
     with teacher_handoff.menu_session(session_interactive):
         if teacher_session is not None:
-            return run_workspace(teacher_session, input_fn=input_fn, output=stream, clear_fn=clear_fn)
+            return run_workspace(
+                teacher_session, input_fn=input_fn, output=stream,
+                clear_fn=clear_fn, dependencies=dependencies,
+            )
         workflow_dependencies = dependencies or default_workflow_dependencies()
         try:
             while True:

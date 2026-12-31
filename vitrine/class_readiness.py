@@ -35,6 +35,7 @@ class Readiness:
     buildable: bool = False
     student_rule: str = ""
     title: str = ""
+    update_ready: bool = False
 
 
 def describe(
@@ -95,6 +96,7 @@ def describe(
             "Ready to update" if status.state == "update_ready" else "Ready to build",
             pid,
             buildable=True,
+            update_ready=status.state == "update_ready",
             student_rule=rules[0] if len(rules) == 1 else "",
         )
     return Readiness("Review portfolio", pid)

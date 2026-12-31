@@ -11,11 +11,13 @@ from vitrine.multi_class import run_group
 from vitrine.portfolio_setup import PortfolioSetupProfileChoice
 from vitrine.storage import VitrineStorageError
 from vitrine.teacher_session import TeacherSession
+from vitrine.workflow_context import VitrineWorkflowDependencies
 
 
 def run_workspace(
     session: TeacherSession,
     *,
+    dependencies: VitrineWorkflowDependencies | None = None,
     input_fn: InputFunction,
     output: TextIO,
     clear_fn: ClearFunction,
@@ -70,7 +72,7 @@ def run_workspace(
                 )
                 if len(group) > 1:
                     run_group(
-                        session, group, read=read, output=output, clear_fn=clear_fn
+                        session, group, dependencies=dependencies, read=read, output=output, clear_fn=clear_fn
                     )
                     continue
                 if not group:

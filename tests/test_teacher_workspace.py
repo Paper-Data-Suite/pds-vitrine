@@ -11,7 +11,7 @@ from vitrine.storage import load_current_records
 from vitrine.teacher_session import TeacherSession
 
 
-def visit(root, *answers, decide=permit):
+def visit(root, *answers, decide=permit, dependencies=None):
     session = TeacherSession(root, lambda: LOGIN, decide, clock=lambda: 100)
     stream = StringIO()
     it = iter(answers)
@@ -26,6 +26,7 @@ def visit(root, *answers, decide=permit):
     assert (
         run_menu(
             teacher_session=session,
+            dependencies=dependencies,
             interactive=False,
             input_fn=read,
             output=stream,

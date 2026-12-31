@@ -46,6 +46,7 @@ from vitrine.storage import (
 )
 from vitrine.subject_services import list_roster_students
 from vitrine.teacher_session import TeacherSession
+from vitrine.workflow_context import VitrineWorkflowDependencies
 
 Group = tuple[tuple[str, str], ...]
 
@@ -409,6 +410,7 @@ def run_group(
     session: TeacherSession,
     group: Group,
     *,
+    dependencies: VitrineWorkflowDependencies | None = None,
     read: InputFunction,
     output: TextIO,
     clear_fn: ClearFunction,
@@ -442,15 +444,18 @@ def run_group(
             say("4. Select evidence across classes")
             say("5. Check readiness and next steps")
             say("6. Add selected work to a portfolio section")
+            say("7. Build or update student editions")
             action = pick("Choose an action, B for classes or Q to quit: ")
             if not action:
                 return
-            if action in ("4", "5", "6"):
+            if action in ("4", "5", "6", "7"):
                 review_group(
                     session,
                     group,
                     profile,
-                    readiness=action == "5",
+                    readiness=action in ("5", "7"),
+                    building=action == "7",
+                    dependencies=dependencies,
                     placing=action == "6",
                     read=read,
                     output=output,
