@@ -115,3 +115,15 @@ Preparation uses one reviewed snapshot and permits only existing, unambiguous st
 The existing current-state pointer publishes the class together. A failed write can leave unpublished files. Keep the workspace intact and use storage recovery before retrying when publication fails. If publication succeeded but readback failed, reopen and inspect the saved class first. No automatic deletion or rollback is attempted.
 
 Run `python -m tests.benchmark_class_batch` from a development checkout for two fictional 30-student classes. The script reviews creation and instructions for both classes, reuses the shared wording, then replaces it in each class. It checks six revisions, 60 distinct portfolios, 120 guidance records, current revision heads and preservation of the original records. Timings exclude fixture setup, teacher thinking time and independent final readback.
+
+## C18 · Prepare several classes from Home
+
+Choose several class numbers such as `1,3` or enter `ALL` for the classes shown. A single class keeps the individual workspace. The group offers only setups available to every selected class.
+
+- **Prepare missing portfolios** applies one title and optionally one section's instructions to newly created portfolios. Existing portfolios are skipped, including their instructions.
+- **Add instructions** adds shared wording to matching existing portfolios. **Update matching instructions** replaces one exact current note by the same teacher. Distinct individual wording stays untouched. An individual note identical in author, section and wording cannot be distinguished from shared wording.
+- Check the counts and exceptions by class. Press D to inspect selected names or hide them again. Enter cancels. SAVE CLASSES confirms one action for the whole group. Return to the single-class view for individual choices or evidence.
+
+Each action publishes one revision across the selected classes. The provider must support preview and addition of instructions for a proposed portfolio, with the setup plan and proposed identifiers in the same request. Access is checked for each class, year, student and effect. The final guard rechecks the reviewed state, rosters and decision windows. A declined permission stops the whole action, including any creation paired with instructions. A later action cannot roll back a previous confirmation. The interruption and recovery limits in C17 still apply.
+
+Run `python -m tests.benchmark_multi_class` with the development interpreter. The synthetic two-class test uses 13 inputs including quit and two confirmations. It verifies 60 portfolios, 120 annotation records, the latest instructions and preservation of original records. Compare with `python -m tests.benchmark_class_batch` for the six-confirmation individual-class workflow. Neither includes login, human reading time or physical devices.

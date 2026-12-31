@@ -5,7 +5,9 @@ from typing import TextIO
 from pds_core.menu_navigation import QuitPDS, ReturnToMainMenu
 
 from vitrine import teacher_handoff
+from vitrine.class_reflections import select
 from vitrine.menu_types import ClearFunction, InputFunction
+from vitrine.multi_class import run_group
 from vitrine.portfolio_setup import PortfolioSetupProfileChoice
 from vitrine.storage import VitrineStorageError
 from vitrine.teacher_session import TeacherSession
@@ -63,10 +65,17 @@ def run_workspace(
                 say("Class portfolios")
                 for i, (course, year) in enumerate(classes, 1):
                     say(f"{i}. {course} · {year}")
-                index = number(read("Choose a class or Q to quit: "), len(classes))
-                if index is None:
+                group = select(
+                    read("Choose a class, several (1,3), ALL or Q to quit: "), classes
+                )
+                if len(group) > 1:
+                    run_group(
+                        session, group, read=read, output=output, clear_fn=clear_fn
+                    )
                     continue
-                selected = classes[index]
+                if not group:
+                    continue
+                selected = group[0]
             course, year = selected
             choices = session.setups(course, year)
             if not choices:

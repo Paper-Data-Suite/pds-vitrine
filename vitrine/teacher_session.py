@@ -267,22 +267,42 @@ class TeacherSession:
         )
 
     def setups(self, course: str, year: str) -> tuple[PortfolioSetupProfileChoice, ...]:
+        return self.shared_setups(((course, year),))
+
+    def shared_setups(
+        self, group: tuple[tuple[str, str], ...]
+    ) -> tuple[PortfolioSetupProfileChoice, ...]:
+        """One projection, with independent permissions for every class."""
+        if not group or len(set(group)) != len(group):
+            return ()
         profiles, revision = setup_choices_with_revision(self._root)
-        if (course, year) not in list_linkable_classes(self._root) or not self._allows(
-            course, year, "list_class", revision
-        ):
+        window: list[tuple[int, int]] = []
+
+        def visible() -> bool:
+            linked = list_linkable_classes(self._root)
+            return all(
+                (c, y) in linked
+                and self._decision(c, y, "list_class", revision, window=window)
+                for c, y in group
+            )
+
+        if not visible():
             return ()
         choices = tuple(
             profile
             for profile in profiles
-            if self._decision(course, year, "list_setup", revision, profile=profile)
-            is not None
+            if all(
+                self._decision(
+                    c, y, "list_setup", revision, profile=profile, window=window
+                )
+                for c, y in group
+            )
         )
         return (
             choices
             if observe_state_revision(self._root) == revision
-            and (course, year) in list_linkable_classes(self._root)
-            and self._allows(course, year, "list_class", revision)
+            and visible()
+            and self._batch(window).valid()
             else ()
         )
 
