@@ -732,6 +732,28 @@ class DesktopLab:
             if policy("review_item", request) is not True:
                 raise PermissionError("Evidence permission required.")
 
+    def authorize_template_match(
+        self,
+        policy: Policy,
+        expected: tuple[int, str],
+        template: Body,
+        scope: Body,
+        item: Body,
+    ) -> None:
+        request = encode(
+            dict(
+                workspace=self.transaction,
+                state_revision=expected[0],
+                state_sha256=expected[1],
+                purpose="institutional_evidence",
+                template=template,
+                target_scope=scope,
+                response=item,
+            )
+        )
+        if policy("match_template", request) is not True:
+            raise PermissionError("Template use denied.")
+
     def control_bytes(self) -> bytes:
         return _read(self.control / "active.json", 4097)[0]
 
@@ -755,6 +777,7 @@ class DesktopLab:
                         "institutional_binding": "activate_profile",
                         "local_association": "curate_local",
                         "assessment_context": "supply_context",
+                        "assessment_template": "save_template",
                         "preparation_review": "review_dossier",
                     }.get(row.get("record_type", ""))
                     if action is None:
@@ -762,6 +785,20 @@ class DesktopLab:
                     self._authorize_record(
                         policy, action, Change(encode(row)), expected
                     )
+                    if final and "template_ref" in row:
+                        template = projection.heads[
+                            ("assessment_template", row["template_ref"]["id"])
+                        ]
+                        self._authorize_record(
+                            policy, "use_template", Change(encode(template)), expected
+                        )
+                        self.authorize_template_match(
+                            policy, expected, template, row["scope"], row["item_ref"]
+                        )
+                        _check(
+                            identity(records, template["scope"], self.root)
+                            == projection.binding(template["scope"])["identity"]
+                        )
                     if final:
                         self._authorize_items(policy, row, expected)
 

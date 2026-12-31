@@ -17,7 +17,9 @@ from vitrine.storage.dossier_records import (
     digest,
     identity,
     link,
+    owner,
     project,
+    template_id,
     text,
 )
 from vitrine.storage.serialization import canonical_json_bytes as encode
@@ -47,7 +49,9 @@ class Work:
     def value(self, field: str) -> str:
         return str(self.context[field].get("value", "")) if self.context else ""
 
-    def edit(self, changes: dict[str, str]) -> Body | None:
+    def edit(
+        self, changes: dict[str, str], template: Body | None = None
+    ) -> Body | None:
         fields = {
             k: (
                 {
@@ -61,7 +65,17 @@ class Work:
             for k in FIELDS
         }
         updates = {k: v for k, v in changes.items() if v != self.value(k)}
-        if not updates:
+        link_rubric = False
+        if template:
+            matches = self.draft.state.matches(template, self.draft.scope)
+            if "rubric" in matches:
+                refs = [matches["rubric"]]
+                if fields["rubric_refs"]["state"] == "known":
+                    check(fields["rubric_refs"]["value"] == refs)
+                else:
+                    fields["rubric_refs"] = dict(state="known", value=refs)
+                    link_rubric = True
+        if not updates and not link_rubric:
             return None
         check(set(updates) <= {"task", "content_area", "scale", "score"})
         if "scale" in updates and self.value("score"):
@@ -73,7 +87,10 @@ class Work:
             if self.context
             else "ctx_" + digest([self.draft.scope, self.item])[:32]
         )
-        return self.draft.assess(key, self.item, fields).row()
+        row = self.draft.assess(key, self.item, fields).row()
+        if template:
+            row["template_ref"] = link(template)
+        return row
 
 
 def _load(session: Preparation) -> tuple[tuple[int, str], tuple[Work, ...]]:
@@ -169,6 +186,113 @@ def _line(value: str) -> str:
     return value.replace("\n", " / ")
 
 
+def _save_template(
+    session: Preparation,
+    expected: tuple[int, str],
+    w: Work,
+    read: Callable[[str], str],
+    say: Callable[[str], None],
+) -> None:
+    if not w.context or not w.value("task"):
+        say("Enter assignment details first.")
+        return
+    name = read("Template name (Enter to cancel): ").strip()
+    if not name:
+        return
+    state = w.draft.state
+    if ("assessment_template", template_id(asdict(session.actor), name)) in state.heads:
+        say("That name is already in use. Choose a new name.")
+        return
+    selections = {}
+    for role, label in (("assessment_prompt", "prompt"), ("rubric", "rubric")):
+        candidates = [
+            a for a in state.included(w.draft.scope).values() if a["role"] == role
+        ]
+        if len(candidates) > 1:
+            say(f"More than one {label}. Saving text only for this part.")
+        elif candidates:
+            candidate = candidates[0]
+            request = encode(
+                dict(
+                    workspace=session.lab.transaction,
+                    actor=asdict(session.actor),
+                    scope=w.draft.scope,
+                    item=link(candidate),
+                    state=expected,
+                    role=role,
+                )
+            )
+            if session.policy("inspect_template_evidence", request) is not True:
+                raise PermissionError
+            if read(
+                f"Require a matching {label} in each portfolio? [y/N] "
+            ).strip().lower() in ("yes", "y"):
+                selections[role] = candidate["id"]
+    event = w.draft.save_template(name, w.context, selections)
+    say(
+        "Reusable details · "
+        + " · ".join(_line(v) for v in event.row()["details"].values())
+    )
+    say(
+        "Check that the text is suitable for every student. Scores and feedback stay private."
+    )
+    if read("Save template? [y/N] ").strip().lower() in ("yes", "y"):
+        session.lab.commit_dossier(event, expected, session.policy)
+        say("Template saved. No portfolios changed.")
+
+
+def _choose_template(
+    session: Preparation,
+    expected: tuple[int, str],
+    work: Work,
+    read: Callable[[str], str],
+    say: Callable[[str], None],
+) -> Body | None:
+    available = []
+    for (kind, _), row in work.draft.state.heads.items():
+        if kind != "assessment_template" or owner(row["actor"]) != owner(
+            asdict(session.actor)
+        ):
+            continue
+        try:
+            session.lab._authorize_record(
+                session.policy, "use_template", Change(encode(row)), expected
+            )
+            state = work.draft.state
+            check(
+                identity(state.records, row["scope"], session.lab.root)
+                == state.binding(row["scope"])["identity"]
+            )
+            state.matches(row, row["scope"])
+        except (PermissionError, ValueError, KeyError):
+            continue
+        available.append(row)
+        say(
+            f"{len(available)}. {row['name']} · "
+            + " · ".join(_line(v) for v in row["details"].values())
+        )
+    if not available:
+        say("No available templates. Select one response and choose Save template.")
+        return None
+    choice = read("Template number (Enter to cancel): ").strip()
+    if (
+        not choice.isdecimal()
+        or len(choice) > 6
+        or not 1 <= int(choice) <= len(available)
+    ):
+        return None
+    chosen = available[int(choice) - 1]
+    if chosen["evidence"]:
+        say(
+            "Required originals · "
+            + ", ".join(
+                "prompt" if k == "assessment_prompt" else "rubric"
+                for k in chosen["evidence"]
+            )
+        )
+    return chosen
+
+
 def run_preparation(
     session: Preparation, *, read: Callable[[str], str], output: TextIO
 ) -> None:
@@ -226,40 +350,77 @@ def run_preparation(
             options["4"] = ("score", "Score")
         choice = read(
             "   ".join(f"{n}. {label}" for n, (_, label) in options.items())
-            + "   A. Assignment, subject and scale   Enter to go back: "
+            + "   A. Assignment, subject and scale   T. Use template"
+            + ("   S. Save template" if len(selected) == 1 else "")
+            + "   Enter to go back: "
         ).strip()
-        together = choice.casefold() == "a"
-        if not together and choice not in options:
+        template = None
+        if choice.lower() == "s" and len(selected) == 1:
+            _save_template(session, expected, selected[0], read, say)
             return
-        changes = {}
-        titles = {}
-        for field, title in (
-            list(options.values())[:3] if together else [options[choice]]
-        ):
-            hint = "keep existing" if together else "cancel"
-            new = read(f"{title} (Enter to {hint}): ").strip()
-            if new:
-                if not new.isprintable() or len(new) > 4096:
-                    say("Use a single line of plain text. Nothing saved.")
-                    return
-                changes[field] = new
-                titles[field] = title
+        if choice.lower() == "t":
+            template = _choose_template(session, expected, selected[0], read, say)
+            if not template:
+                return
+            changes = template["details"]
+            titles = dict(options.values())
+        else:
+            together = choice.casefold() == "a"
+            if not together and choice not in options:
+                return
+            changes = {}
+            titles = {}
+            for field, title in (
+                list(options.values())[:3] if together else [options[choice]]
+            ):
+                hint = "keep existing" if together else "cancel"
+                new = read(f"{title} (Enter to {hint}): ").strip()
+                if new:
+                    if not new.isprintable() or len(new) > 4096:
+                        say("Use a single line of plain text. Nothing saved.")
+                        return
+                    changes[field] = new
+                    titles[field] = title
         if not changes:
             return
         rows = []
+        skipped = 0
         for w in selected:
-            if (
-                "scale" in changes
-                and w.value("score")
-                and w.value("scale") != changes["scale"]
-            ):
-                say(
-                    "A response already has a score. Keep its scale or deselect it. Nothing saved."
-                )
-                return
-            row = w.edit(changes)
+            if template:
+                try:
+                    session.lab.authorize_template_match(
+                        session.policy,
+                        expected,
+                        template,
+                        w.draft.scope,
+                        link(w.draft.state.included(w.draft.scope)[w.item]),
+                    )
+                    row = w.edit(changes, template)
+                except (ValueError, KeyError):
+                    say(
+                        f"Skipped · {labels[group.index(w)]} · Check originals, rubric or existing score scale."
+                    )
+                    skipped += 1
+                    continue
+            else:
+                if (
+                    "scale" in changes
+                    and w.value("score")
+                    and w.value("scale") != changes["scale"]
+                ):
+                    say(
+                        "A response already has a score. Keep its scale or deselect it. Nothing saved."
+                    )
+                    return
+                row = w.edit(changes)
             if row:
                 rows.append(row)
+                if (
+                    template
+                    and "rubric" in template["evidence"]
+                    and not w.value("rubric_refs")
+                ):
+                    say("Link matching rubric to the following response")
                 say(labels[group.index(w)])
                 for field, new in changes.items():
                     if w.value(field) != new:
@@ -267,14 +428,20 @@ def run_preparation(
                             f"  {titles[field]} · {_line(w.value(field)) or 'Not entered'} → {new}"
                         )
         if not rows:
-            say("Already up to date. Nothing saved.")
+            say(
+                "No eligible changes. Nothing saved."
+                if skipped
+                else "Already up to date. Nothing saved."
+            )
             return
+        if skipped:
+            say(f"Skipped {skipped}. Only the changes shown will be saved.")
         event = Change.group(rows)
         if len(event.raw) > 1000000:
             say("Select fewer responses or shorten the text. Nothing saved.")
             return
         say(
-            f"Change {len(rows)} · Unchanged {len(selected) - len(rows)}. Updated portfolios will need review."
+            f"Change {len(rows)} · Unchanged {len(selected) - len(rows) - skipped}. Updated portfolios will need review."
         )
         if read("Save these changes? [y/N] ").strip().casefold() not in ("y", "yes"):
             say("Cancelled. Nothing saved.")

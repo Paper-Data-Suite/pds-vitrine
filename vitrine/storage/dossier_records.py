@@ -214,6 +214,14 @@ def identity(
     }
 
 
+def owner(actor: Body) -> tuple[str, str]:
+    return actor["owning_system"], actor["actor_id"]
+
+
+def template_id(actor: Body, name: str) -> str:
+    return "tpl_" + digest([owner(actor), name.casefold()])[:32]
+
+
 class Projection:
     """Reconstruct records from their exact predecessors, never from the latest label."""
 
@@ -259,6 +267,13 @@ class Projection:
             members = event.members()
             if len(members) > 1:
                 shared: dict[str, bytes] = {}
+                check(
+                    all(
+                        encode(m.get("template_ref"))
+                        == encode(members[0].get("template_ref"))
+                        for m in members
+                    )
+                )
                 for member in members:
                     old_context = self.heads.get(("assessment_context", member["id"]))
                     changed = False
@@ -267,6 +282,9 @@ class Projection:
                             old_context[field] if old_context else dict(state="unknown")
                         )
                         if encode(member[field]) == encode(previous):
+                            continue
+                        if field == "rubric_refs" and "template_ref" in member:
+                            changed = True
                             continue
                         check(field in ("task", "content_area", "scale"))
                         if field == "scale" and old_context:
@@ -326,8 +344,13 @@ class Projection:
                 check(encode(self.binding(scope)["scope"]) == encode(scope))
                 if kind == "local_association":
                     fields = self.association(row, old)
+                elif kind == "assessment_template":
+                    check(old is None)
+                    fields = self.template_fields(row)
                 elif kind == "assessment_context":
                     fields = self.context(row, old)
+                    if "template_ref" in row:
+                        fields["template_ref"] = self.validate_application(row, old)
                 elif kind == "preparation_review":
                     check(not any(r["id"] != key[1] for r in self.rows(kind, scope)))
                     fields = self.review(scope, row["review_input"], row["actor"], when)
@@ -336,7 +359,7 @@ class Projection:
             check(event.raw == encode({**base, **fields}))
             if kind == "preparation_review":
                 self.stale.discard(scope["profile_binding_id"])
-            else:
+            elif kind != "assessment_template":
                 self.stale.add(scope["profile_binding_id"])
             self.heads[key] = row
         except (
@@ -376,6 +399,84 @@ class Projection:
             )
         )
         return fields
+
+    def template_fields(self, row: Body) -> Body:
+        name = text(row["name"])
+        check(name.isprintable() and len(name) <= 80 and name == name.strip())
+        check(row["id"] == template_id(row["actor"], name))
+        source = self.heads[("assessment_context", row["source"]["id"])]
+        check(source["scope"] == row["scope"])
+        items = self.included(row["scope"])
+        response = items[source["item_ref"]["id"]]
+        check(response["role"] == "student_response")
+        self.resolve(response)
+        details = {
+            k: source[k]["value"]
+            for k in ("task", "content_area", "scale")
+            if source[k]["state"] == "known"
+        }
+        check("task" in details)
+        evidence = {}
+        for role, key in row["selections"].items():
+            check(role in ("assessment_prompt", "rubric"))
+            item = items[key]
+            check(item["role"] == role)
+            evidence[role] = self.resolve(item)["sha256"]
+        return dict(
+            name=name,
+            source=link(source),
+            details=details,
+            selections=row["selections"],
+            evidence=evidence,
+        )
+
+    def matches(self, template: Body, scope: Body) -> Body:
+        result: Body = {}
+        for role, sha in template["evidence"].items():
+            original = self.included(template["scope"]).get(
+                template["selections"][role]
+            )
+            check(original is not None)
+            if original is None:
+                raise ValueError
+            check(self.resolve(original)["sha256"] == sha)
+            found = [
+                a
+                for a in self.included(scope).values()
+                if a["role"] == role and a["evidence_sha256"] == sha
+            ]
+            check(len(found) == 1)
+            self.resolve(found[0])
+            result[role] = link(found[0])
+        return result
+
+    def validate_application(self, row: Body, old: Body | None) -> Body:
+        template = self.heads[("assessment_template", row["template_ref"]["id"])]
+        check(owner(row["actor"]) == owner(template["actor"]))
+        check(
+            self.included(row["scope"])[row["item_ref"]["id"]]["role"]
+            == "student_response"
+        )
+        matches = self.matches(template, row["scope"])
+        for field in FIELDS:
+            previous = old[field] if old else dict(state="unknown")
+            value = row[field]
+            if field in template["details"]:
+                check(
+                    value["state"] == "known"
+                    and value["value"] == template["details"][field]
+                )
+                if field == "scale" and old and old["score"]["state"] == "known":
+                    check(encode(previous) == encode(value))
+            elif field == "rubric_refs" and "rubric" in matches:
+                check(
+                    value["state"] == "known" and value["value"] == [matches["rubric"]]
+                )
+                if previous["state"] == "known":
+                    check(encode(previous) == encode(value))
+            else:
+                check(encode(value) == encode(previous))
+        return link(template)
 
     def context(self, row: Body, old: Body | None) -> Body:
         items = self.included(row["scope"])
@@ -605,6 +706,14 @@ class Draft:
                 kind="authority", id=self.authority_id, revision=self.authority_revision
             ),
         )
+
+    def save_template(
+        self, name: str, context: Body, selections: dict[str, str]
+    ) -> Change:
+        row = self._base("assessment_template", template_id(asdict(self.actor), name))
+        row.update(name=name, source=link(context), selections=selections)
+        row.update(self.state.template_fields(row))
+        return Change(encode(row))
 
     def activate(self) -> Change:
         return Change(

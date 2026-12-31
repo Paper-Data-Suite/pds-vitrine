@@ -255,3 +255,35 @@ This version requires distinguishable work labels and valid evidence links.
 Resolve ambiguous responses or broken references before editing. It does
 not yet provide an original viewer, a reusable template library or Windows
 qualification. Run `python -m pytest tests/test_dossier_preparation.py`.
+
+## C26 — Reuse an assessment in another class
+
+On the synthetic preparation screen, select one response with an assignment
+and choose **S. Save template**. Give it a name and check that the wording
+is suitable for every student. The saved text is a snapshot of the assignment
+(including any prompt text), subject and scoring scale. It excludes student
+scores, scorer details and feedback. Names belong to one teacher within this
+workspace. Saving a new name leaves existing templates and reviews unchanged.
+
+When there is one included prompt or rubric document in the source portfolio,
+the teacher can require an exact match. Multiple candidates are never picked
+automatically. Choose **T. Use template** after selecting responses across
+classes. Check the proposed changes and skipped responses before saving.
+A required original must already be included under the same role in each
+destination. A prompt match is a prerequisite. A rubric match links the
+destination's own rubric to the response. No document is copied between
+students. Missing or ambiguous matches, conflicting rubrics and changes to
+an existing score's scale are skipped. A permission failure stops the save.
+
+The internal assessment_template record retains its source context revision,
+selected associations and content digests. The template is immutable.
+The lab checks ownership, current roster identity, active originals and
+policy for reuse. The match_template decision covers the selected response
+and permission to compare the specified evidence within that portfolio.
+The assessment revision retains the applied template reference. Replay
+validates the local links and preserves individual fields. Later changes
+to a template source do not rewrite past assessments.
+
+Tests use fictional classes and local originals. Run
+`python -m pytest tests/test_dossier_preparation.py`. This screen does not
+import missing files, approve disclosure, or enable operational deployment.

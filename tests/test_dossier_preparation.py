@@ -181,3 +181,102 @@ def test_group_cannot_replace_individual_fields(pair):
             lab.commit_dossier(Change.group([first, second]), initial, allow)
     assert lab.reopen() == initial
     assert lab.review_current(scope, prior, allow)
+
+
+def test_template_restart_and_privacy(pair):
+    lab, prior, other = pair
+    assert "Template saved" in menu(lab, "ALL", "2", "1", "S", "Argument", "y")
+    assert lab.review_current(scope, prior, allow)
+    lab = replace(lab, backup=lab.backup.copy())
+    (template,) = draft(lab).state.rows("assessment_template", scope)
+    assert template["details"] == {"task": "Draft", "scale": "1–4"}
+    before = lab.reopen()
+    assert "already in use" in menu(lab, "ALL", "2", "1", "S", "argument")
+    assert "Cancelled" in menu(lab, "ALL", "1", "ALL", "T", "1", "n")
+    assert lab.reopen() == before
+    assert "Saved 1" in menu(lab, "ALL", "2", "ALL", "T", "1", "yes")
+    (target,) = draft(lab).state.rows("assessment_context", other)
+    assert target["score"] == target["feedback_refs"] == {"state": "unknown"}
+    assert target["task"]["value"] == "Draft"
+    assert lab.review_current(scope, prior, allow)
+    assert "Already up to date" in menu(lab, "ALL", "2", "ALL", "T", "1")
+
+
+def add_original(lab, target, key, role, n):
+    ctx, i = revision(
+        lab,
+        1,
+        **{
+            k: target[k]
+            for k in ("portfolio_subject_id", "portfolio_id", "profile_binding_id")
+        },
+    )
+    intent = ctx.bind(
+        replace(i, evidence_id=key, request_id=key, transaction_id=f"{n:032x}")
+    )
+    place(lab, (ctx, intent))
+    save(lab, replace(draft(lab), scope=target).include(key + "link", key, 1, role))
+
+
+def test_template_local_evidence_and_exceptions(pair):
+    lab, _, other = pair
+    add_original(lab, scope, "criteria", "rubric", 10)
+    add_original(lab, scope, "prompt", "assessment_prompt", 11)
+    assert "Template saved" in menu(lab, "ALL", "1", "S", "Essay", "y", "y", "y")
+    before = lab.reopen()
+    result = menu(lab, "ALL", "2", "T", "1")
+    assert "Skipped" in result and lab.reopen() == before
+    add_original(lab, other, "criteria2", "rubric", 12)
+    add_original(lab, other, "prompt2", "assessment_prompt", 13)
+    before = lab.reopen()
+    result = menu(lab, "ALL", "ALL", "T", "1", "y")
+    assert "Saved 2" in result
+    assert lab.reopen()[0] == before[0] + 1
+    state = draft(lab).state
+    for target, key in ((scope, "criterialink"), (other, "criteria2link")):
+        (row,) = state.rows("assessment_context", target)
+        assert row["rubric_refs"]["value"][0]["id"] == key
+    save(lab, draft(lab).remove("promptlink"))
+    assert "No available templates" in menu(lab, "ALL", "ALL", "T")
+
+
+def test_template_denial_and_tampering(pair):
+    lab, _, other = pair
+    assert "Template saved" in menu(lab, "ALL", "2", "1", "S", "Essay", "y")
+    before = lab.reopen()
+
+    def deny(action, raw):
+        return action != "use_template"
+
+    result = menu(lab, "ALL", "1", "1", "T", policy=deny)
+    assert "Essay" not in result and "No available" in result
+    assert "Check access" in menu(
+        lab, "ALL", "1", "1", "T", "1", policy=lambda a, _: a != "match_template"
+    )
+    calls = []
+
+    def revoke(action, raw):
+        if action == "use_template":
+            calls.append(action)
+        return len(calls) < 2
+
+    assert "Check access" in menu(lab, "ALL", "1", "1", "T", "1", "y", policy=revoke)
+    assert lab.reopen() == before
+    (template,) = draft(lab).state.rows("assessment_template", scope)
+    from tests.test_dossier_records import fields
+    from vitrine.storage.dossier_records import encode, link
+
+    row = (
+        replace(draft(lab), scope=other)
+        .assess("c2", "a2", fields(task="Draft", scale="1–4", score="3"))
+        .row()
+    )
+    row["template_ref"] = link(template)
+    with pytest.raises(ValueError):
+        save(lab, Change(encode(row)))
+    for k in ("score", "scale", "task"):
+        row[k]["actor"] = template["actor"]
+    row["actor"] = template["actor"]
+    with pytest.raises(ValueError):
+        save(lab, Change(encode(row)))
+    assert lab.reopen() == before
