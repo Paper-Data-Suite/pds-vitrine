@@ -8,6 +8,7 @@ from pds_core.rosters import StudentRecord
 
 from vitrine.completed_portfolio import project_completed_portfolio_history
 from vitrine.curation_services import (
+    _Context,
     _derive_working_composition,
     _portfolio_context,
     _validated_projections,
@@ -134,20 +135,27 @@ def readiness(
                     results[sid] = Readiness("Finish setup", pid)
                     continue
                 context = _portfolio_context(records, revision, profiles, curation, pid)
-                working = _summarize_working(
-                    root, curation, _derive_working_composition(root, context)
-                )
-                status = project_portfolio_completion(
-                    working,
-                    project_completed_portfolio_history(records, portfolio_id=pid),
-                    operational_status=project_portfolio_completion_operational_status(
-                        records, portfolio_id=pid
-                    ),
-                )
-                results[sid] = replace(
-                    describe(working, status),
-                    title=context.portfolio.title_snapshot or "Untitled",
-                )
+                results[sid] = describe_context(root, context)
             except (ValueError, RuntimeError, OSError, VitrineStorageError):
                 results[sid] = Readiness("Check portfolio individually", pid)
     return revision, results
+
+
+def describe_context(root: Path, context: _Context) -> Readiness:
+    pid = context.portfolio.portfolio_id
+    records = context.records
+    curation = context.curation
+    working = _summarize_working(
+        root, curation, _derive_working_composition(root, context)
+    )
+    status = project_portfolio_completion(
+        working,
+        project_completed_portfolio_history(records, portfolio_id=pid),
+        operational_status=project_portfolio_completion_operational_status(
+            records, portfolio_id=pid
+        ),
+    )
+    return replace(
+        describe(working, status),
+        title=context.portfolio.title_snapshot or "Untitled",
+    )

@@ -1478,6 +1478,26 @@ def select_candidate_directly(
     id_factory: IdFactory = _id,
 ) -> CurationMutationResult:
     context = _load_context(workspace_root, portfolio_id, expected_state_revision)
+    records = _direct_selection_records(
+        workspace_root, context, candidate_id, selected_by, proposed_section_ids,
+        authority_gate, intended_profile_requirement_ids, rationale_text, clock, id_factory,
+    )
+    return _validated_commit(workspace_root, context, records)
+
+
+def _direct_selection_records(
+    workspace_root: str | Path,
+    context: _Context,
+    candidate_id: str,
+    selected_by: ActorAttribution,
+    proposed_section_ids: tuple[str, ...],
+    authority_gate: CurationAuthorityGate,
+    intended_profile_requirement_ids: tuple[str, ...] = (),
+    rationale_text: str | None = None,
+    clock: Clock = _clock,
+    id_factory: IdFactory = _id,
+) -> tuple[VitrineRecord, ...]:
+    """Prepare one authorized selection for an exact validated context."""
     candidate = _candidate(context, candidate_id)
     try:
         sections = identifier_tuple(
@@ -1565,7 +1585,7 @@ def select_candidate_directly(
         proposal,
         *accepted,
     )
-    return _validated_commit(workspace_root, context, records)
+    return records
 
 
 def reject_candidate_directly(

@@ -122,8 +122,20 @@ Choose several class numbers such as `1,3` or enter `ALL` for the classes shown.
 
 - **Prepare missing portfolios** applies one title and optionally one section's instructions to newly created portfolios. Existing portfolios are skipped, including their instructions.
 - **Add instructions** adds shared wording to matching existing portfolios. **Update matching instructions** replaces one exact current note by the same teacher. Distinct individual wording stays untouched. An individual note identical in author, section and wording cannot be distinguished from shared wording.
-- Check the counts and exceptions by class. Press D to inspect selected names or hide them again. Enter cancels. SAVE CLASSES confirms one action for the whole group. Return to the single-class view for individual choices or evidence.
+- Check the counts and exceptions by class. Press D to inspect selected names or hide them again. Enter cancels. SAVE CLASSES confirms one action for the whole group. Return to the single-class view for individual edits.
 
 Each action publishes one revision across the selected classes. The provider must support preview and addition of instructions for a proposed portfolio, with the setup plan and proposed identifiers in the same request. Access is checked for each class, year, student and effect. The final guard rechecks the reviewed state, rosters and decision windows. A declined permission stops the whole action, including any creation paired with instructions. A later action cannot roll back a previous confirmation. The interruption and recovery limits in C17 still apply.
 
 Run `python -m tests.benchmark_multi_class` with the development interpreter. The synthetic two-class test uses 13 inputs including quit and two confirmations. It verifies 60 portfolios, 120 annotation records, the latest instructions and preservation of original records. Compare with `python -m tests.benchmark_class_batch` for the six-confirmation individual-class workflow. Neither includes login, human reading time or physical devices.
+
+## C19 · Select work and check progress across classes
+
+From Home choose the classes and a shared setup once. Use **Select evidence across classes** to choose a section and see the work already found for it. Enter `ALL` to take only single matches, or enter item numbers such as `1,3` to choose specific pieces. When several items fit a student, choose one by number. The confirmation shows counts by class. Press D to check the names and work, Enter to cancel, or type SELECT EVIDENCE to save together.
+
+Choose **Check readiness and next steps** for a read-only summary grouped by class and task. For example, **Place selected work** means the teacher still needs to choose where the work appears. Selection does not place work, create an edition or share anything. Use the individual portfolio for exceptions, additional items and placement.
+
+The trusted session provider must allow class and setup access plus `review_select_evidence` or `review_readiness` for the exact class, year, roster and setup. Each portfolio detail requires `portfolio_readiness` or a complete set of `preview_select_evidence` decisions. A denied preview hides the student's choices. Multiple links, unclear setup, conditional or stale sources, indistinguishable titles and existing selections are excluded from automatic selection. Matching uses the full classroom reference even when student identifiers repeat.
+
+Each chosen item requires `select_evidence` for its student, portfolio, binding, section and candidate. The same direct selection rules apply as for individual work. The writer rechecks scope, chosen permissions, publication status, rosters, state and decision windows before one revision. Core publications and rosters remain external to the Vitrine transaction. The C17 interruption limits still apply.
+
+Run `python -m pytest tests/test_group_evidence.py` with the development interpreter. The synthetic tests exercise a two-class publication fixture and a separate 60-student readiness check. They do not qualify live producer installations or operational access providers.

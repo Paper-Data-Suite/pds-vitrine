@@ -22,6 +22,7 @@ from vitrine.curation_services import (
     _validate_targets,
     _validated_projections,
 )
+from vitrine.group_evidence import review_group
 from vitrine.identity_state import project_identity_state
 from vitrine.menu_interactions import confirm_exact_phrase
 from vitrine.menu_types import ClearFunction, InputFunction
@@ -438,9 +439,22 @@ def run_group(
             say("1. Prepare missing portfolios with optional instructions")
             say("2. Add instructions to existing portfolios")
             say("3. Update matching instructions")
+            say("4. Select evidence across classes")
+            say("5. Check readiness and next steps")
             action = pick("Choose an action, B for classes or Q to quit: ")
             if not action:
                 return
+            if action in ("4", "5"):
+                review_group(
+                    session,
+                    group,
+                    profile,
+                    readiness=action == "5",
+                    read=read,
+                    output=output,
+                    clear_fn=clear_fn,
+                )
+                continue
             if action not in ("1", "2", "3"):
                 continue
             title = old = content = section = ""
