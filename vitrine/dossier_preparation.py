@@ -194,6 +194,7 @@ def _save_template(
     w: Work,
     read: Callable[[str], str],
     say: Callable[[str], None],
+    refresh: Callable[[], None],
 ) -> None:
     if not w.context or not w.value("task"):
         say("Enter assignment details first.")
@@ -239,6 +240,7 @@ def _save_template(
         "Check that the text is suitable for every student. Scores and feedback stay private."
     )
     if read("Save template? [y/N] ").strip().lower() in ("yes", "y"):
+        refresh()
         session.lab.commit_dossier(event, expected, session.policy)
         say("Template saved. No portfolios changed.")
 
@@ -331,7 +333,7 @@ def run_preparation(
             return
         labels = []
         for i, w in enumerate(group, 1):
-            label = _line(f"{w.course} · {w.name} · {w.value('task') or 'Untitled'}")
+            label = _label(w)
             labels.append(label)
             say(f"{i}. {label} · {w.attention or 'Reviewed'}")
         selected = select(read("Choose work (1,3 or ALL, Enter to go back): "), group)
@@ -343,133 +345,16 @@ def run_preparation(
         if len(selected) > 250:
             say("Choose up to 250 responses per save.")
             return
-        options = {
-            "1": ("task", "Assignment"),
-            "2": ("content_area", "Subject"),
-            "3": ("scale", "Scoring scale"),
-        }
-        if len(selected) == 1:
-            options["4"] = ("score", "Score")
-        choice = read(
-            "   ".join(f"{n}. {label}" for n, (_, label) in options.items())
-            + "   A. Assignment, subject and scale   T. Use template"
-            + ("   D. Add shared prompt or rubric" if session.intake else "")
-            + ("   S. Save template" if len(selected) == 1 else "")
-            + "   Enter to go back: "
-        ).strip()
-        if choice.lower() == "d" and session.intake:
 
-            def refresh() -> None:
-                latest, available = _load(session)
-                check(
-                    latest == expected
-                    and [(w.course, w.name, w.item) for w in available]
-                    == [(w.course, w.name, w.item) for w in work]
-                )
-
-            distribute(session, session.intake, selected, expected, read, say, refresh)
-            return
-        template = None
-        if choice.lower() == "s" and len(selected) == 1:
-            _save_template(session, expected, selected[0], read, say)
-            return
-        if choice.lower() == "t":
-            template = _choose_template(session, expected, selected[0], read, say)
-            if not template:
-                return
-            changes = template["details"]
-            titles = dict(options.values())
-        else:
-            together = choice.casefold() == "a"
-            if not together and choice not in options:
-                return
-            changes = {}
-            titles = {}
-            for field, title in (
-                list(options.values())[:3] if together else [options[choice]]
-            ):
-                hint = "keep existing" if together else "cancel"
-                new = read(f"{title} (Enter to {hint}): ").strip()
-                if new:
-                    if not new.isprintable() or len(new) > 4096:
-                        say("Use a single line of plain text. Nothing saved.")
-                        return
-                    changes[field] = new
-                    titles[field] = title
-        if not changes:
-            return
-        rows = []
-        skipped = 0
-        for w in selected:
-            if template:
-                try:
-                    session.lab.authorize_template_match(
-                        session.policy,
-                        expected,
-                        template,
-                        w.draft.scope,
-                        link(w.draft.state.included(w.draft.scope)[w.item]),
-                    )
-                    row = w.edit(changes, template)
-                except (ValueError, KeyError):
-                    say(
-                        f"Skipped · {labels[group.index(w)]} · Check originals, rubric or existing score scale."
-                    )
-                    skipped += 1
-                    continue
-            else:
-                if (
-                    "scale" in changes
-                    and w.value("score")
-                    and w.value("scale") != changes["scale"]
-                ):
-                    say(
-                        "A response already has a score. Keep its scale or deselect it. Nothing saved."
-                    )
-                    return
-                row = w.edit(changes)
-            if row:
-                rows.append(row)
-                if (
-                    template
-                    and "rubric" in template["evidence"]
-                    and not w.value("rubric_refs")
-                ):
-                    say("Link matching rubric to the following response")
-                say(labels[group.index(w)])
-                for field, new in changes.items():
-                    if w.value(field) != new:
-                        say(
-                            f"  {titles[field]} · {_line(w.value(field)) or 'Not entered'} → {new}"
-                        )
-        if not rows:
-            say(
-                "No eligible changes. Nothing saved."
-                if skipped
-                else "Already up to date. Nothing saved."
+        def refresh() -> None:
+            latest, available = _load(session)
+            check(
+                latest == expected
+                and [(w.course, w.name, w.item) for w in available]
+                == [(w.course, w.name, w.item) for w in work]
             )
-            return
-        if skipped:
-            say(f"Skipped {skipped}. Only the changes shown will be saved.")
-        event = Change.group(rows)
-        if len(event.raw) > 1000000:
-            say("Select fewer responses or shorten the text. Nothing saved.")
-            return
-        say(
-            f"Change {len(rows)} · Unchanged {len(selected) - len(rows) - skipped}. Updated portfolios will need review."
-        )
-        if read("Save these changes? [y/N] ").strip().casefold() not in ("y", "yes"):
-            say("Cancelled. Nothing saved.")
-            return
-        # Recheck the displayed roster and selection after the teacher's pause.
-        current, fresh = _load(session)
 
-        def signature(items: tuple[Work, ...]) -> list[tuple[str, str, str]]:
-            return [(w.item, w.course, w.name) for w in items]
-
-        check(current == expected and signature(fresh) == signature(work))
-        session.lab.commit_dossier(event, expected, session.policy)
-        say(f"Saved {len(rows)}. Review updated portfolios before sharing.")
+        edit_selected(session, expected, selected, read, say, refresh)
     except (PermissionError, ValueError, KeyError):
         say(
             "Check access, student details and work, then reopen preparation before retrying."
@@ -478,3 +363,131 @@ def run_preparation(
         say(
             "Save status uncertain. Reopen portfolios and check changes before retrying."
         )
+
+
+def _label(w: Work) -> str:
+    return _line(f"{w.course} · {w.name} · {w.value('task') or 'Untitled'}")
+
+
+def edit_selected(
+    session: Preparation,
+    expected: tuple[int, str],
+    selected: tuple[Work, ...],
+    read: Callable[[str], str],
+    say: Callable[[str], None],
+    refresh: Callable[[], None],
+) -> None:
+    """Reuse the same guarded actions from the dashboard and response picker."""
+    check(0 < len(selected) <= 250)
+    options = {
+        "1": ("task", "Assignment"),
+        "2": ("content_area", "Subject"),
+        "3": ("scale", "Scoring scale"),
+    }
+    if len(selected) == 1:
+        options["4"] = ("score", "Score")
+    choice = read(
+        "   ".join(f"{n}. {label}" for n, (_, label) in options.items())
+        + "   A. Assignment, subject and scale   T. Use template"
+        + ("   D. Add shared prompt or rubric" if session.intake else "")
+        + ("   S. Save template" if len(selected) == 1 else "")
+        + "   Enter to go back: "
+    ).strip()
+    if choice.lower() == "d" and session.intake:
+        distribute(session, session.intake, selected, expected, read, say, refresh)
+        return
+    template = None
+    if choice.lower() == "s" and len(selected) == 1:
+        _save_template(session, expected, selected[0], read, say, refresh)
+        return
+    if choice.lower() == "t":
+        template = _choose_template(session, expected, selected[0], read, say)
+        if not template:
+            return
+        changes = template["details"]
+        titles = dict(options.values())
+    else:
+        together = choice.casefold() == "a"
+        if not together and choice not in options:
+            return
+        changes = {}
+        titles = {}
+        for field, title in (
+            list(options.values())[:3] if together else [options[choice]]
+        ):
+            hint = "keep existing" if together else "cancel"
+            new = read(f"{title} (Enter to {hint}): ").strip()
+            if new:
+                if not new.isprintable() or len(new) > 4096:
+                    say("Use a single line of plain text. Nothing saved.")
+                    return
+                changes[field] = new
+                titles[field] = title
+    if not changes:
+        return
+    rows = []
+    skipped = 0
+    for w in selected:
+        if template:
+            try:
+                session.lab.authorize_template_match(
+                    session.policy,
+                    expected,
+                    template,
+                    w.draft.scope,
+                    link(w.draft.state.included(w.draft.scope)[w.item]),
+                )
+                row = w.edit(changes, template)
+            except (ValueError, KeyError):
+                say(
+                    f"Skipped · {_label(w)} · Check originals, rubric or existing score scale."
+                )
+                skipped += 1
+                continue
+        else:
+            if (
+                "scale" in changes
+                and w.value("score")
+                and w.value("scale") != changes["scale"]
+            ):
+                say(
+                    "A response already has a score. Keep its scale or deselect it. Nothing saved."
+                )
+                return
+            row = w.edit(changes)
+        if row:
+            rows.append(row)
+            if (
+                template
+                and "rubric" in template["evidence"]
+                and not w.value("rubric_refs")
+            ):
+                say("Link matching rubric to the following response")
+            say(_label(w))
+            for field, new in changes.items():
+                if w.value(field) != new:
+                    say(
+                        f"  {titles[field]} · {_line(w.value(field)) or 'Not entered'} → {new}"
+                    )
+    if not rows:
+        say(
+            "No eligible changes. Nothing saved."
+            if skipped
+            else "Already up to date. Nothing saved."
+        )
+        return
+    if skipped:
+        say(f"Skipped {skipped}. Only the changes shown will be saved.")
+    event = Change.group(rows)
+    if len(event.raw) > 1000000:
+        say("Select fewer responses or shorten the text. Nothing saved.")
+        return
+    say(
+        f"Change {len(rows)} · Unchanged {len(selected) - len(rows) - skipped}. Updated portfolios will need review."
+    )
+    if read("Save these changes? [y/N] ").strip().casefold() not in ("y", "yes"):
+        say("Cancelled. Nothing saved.")
+        return
+    refresh()
+    session.lab.commit_dossier(event, expected, session.policy)
+    say(f"Saved {len(rows)}. Review updated portfolios before sharing.")

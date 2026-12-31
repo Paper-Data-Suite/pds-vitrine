@@ -1,0 +1,172 @@
+import sys
+from dataclasses import replace
+from datetime import timedelta
+from io import StringIO
+
+import pytest
+
+from tests.test_dossier_preparation import add_original, shared
+from tests.test_dossier_preparation import pair as pair
+from tests.test_dossier_records import allow, draft, make_lab, prepare, save
+from tests.test_local_custody import CTX, scope
+from vitrine.dossier_dashboard import _dashboard, run_dashboard
+from vitrine.dossier_preparation import Preparation
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Desktop lab")
+
+
+def session(lab, policy=allow):
+    return Preparation(
+        lab, CTX.actor, CTX.recorded_at + timedelta(days=1), "auth", 1, policy
+    )
+
+
+def screen(s, *answers, pause=None):
+    output = StringIO()
+    pending = iter(answers)
+
+    def read(prompt):
+        if pause and "Save these" in prompt:
+            pause()
+        return next(pending)
+
+    run_dashboard(s, read=read, output=output)
+    return output.getvalue()
+
+
+def test_no_response_and_hidden(tmp_path):
+    lab = make_lab(tmp_path)
+    save(lab, draft(lab).activate())
+    before = lab.reopen()
+    result = screen(session(lab), "W", "")
+    assert "Missing work (1)" in result and "00107" in result
+    assert "student work" in result and "Ready for review" not in result
+    assert "00107" not in screen(session(lab, lambda *_: False))
+    assert lab.reopen() == before
+
+
+def test_queue_edit_and_acknowledged(pair):
+    lab, prior, other = pair
+    s = session(lab)
+    rows = _dashboard(s)[1]
+    assert len(rows) == 2
+    assert sum("N" in r.queues for r in rows) == 1
+    result = screen(s, "ALL", "D", "ALL", "1", "Essay", "y", "")
+    assert "Saved 1" in result and "00107" not in result
+    assert (
+        draft(lab).state.rows("assessment_context", other)[0]["task"]["value"]
+        == "Essay"
+    )
+    assert lab.review_current(scope, prior, allow)
+    assert "Acknowledged gaps" in screen(s, "2", "A", "")
+    result = screen(s, "2", "A", "1", "4", "4", "y", "C", "")
+    assert "Review changes (1)" in result and "00999" not in result
+    assert not lab.review_current(scope, prior, allow)
+
+
+def test_supporting_documents_to_ready(tmp_path):
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    add_original(lab, scope, "scoring", "scoring_context", 42)
+    s = replace(session(lab), intake=shared(lab))
+    result = screen(
+        s, "P", "ALL", "D", "1", "2", "yes", "D", "F", "ALL", "Essay", "y", "V", ""
+    )
+    assert "Added 2 documents" in result, result
+    assert "Saved 3 supporting documents" in result
+    assert "Ready for review (1)" in result
+    assert "Review changes" in result
+    assert "Reviewed" not in result
+    assert len(draft(lab).state.rows("assessment_context", scope)) == 4
+
+
+def test_isolated_access_exception(pair):
+    lab, _, other = pair
+    s = session(lab, lambda action, _: action != "review_item")
+    result = screen(s, "ALL", "X", "D", "1", "2", "Writing", "yes", "")
+    assert "Check permissions" in result and "Saved 1" in result
+    assert (
+        draft(lab).state.rows("assessment_context", other)[0]["content_area"]["value"]
+        == "Writing"
+    )
+
+
+def test_stale_preview(tmp_path):
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    result = screen(
+        session(lab),
+        "A",
+        "1",
+        "1",
+        "New",
+        "y",
+        pause=lambda: save(lab, draft(lab).remove("a1")),
+    )
+    assert "Reopen the dashboard" in result
+    assert (
+        draft(lab).state.rows("assessment_context", scope)[0]["task"]["value"]
+        == "Draft"
+    )
+
+
+def test_multiple_responses_once(tmp_path):
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    add_original(lab, scope, "second", "student_response", 75)
+    result = screen(session(lab), "D", "1", "2", "1", "Second", "yes", "")
+    assert "1 portfolio ·" in result and "Saved 1" in result
+    assert sorted(
+        r["task"]["value"] for r in draft(lab).state.rows("assessment_context", scope)
+    ) == ["Draft", "Second"]
+
+
+def test_intake_before_first_response(tmp_path):
+    lab = make_lab(tmp_path)
+    save(lab, draft(lab).activate())
+    (lab.root.parent / "fictional-inputs").mkdir(exist_ok=True)
+    result = screen(
+        replace(session(lab), intake=shared(lab)), "W", "B", "ALL", "1", "2", "yes", ""
+    )
+    assert "Added 2 documents" in result, result
+    assert "Missing work (1)" in result.split("Added 2 documents")[-1]
+    assert "Missing prompt" not in result.split("Added 2 documents")[-1]
+    assert {a["role"] for a in draft(lab).state.included(scope).values()} == {
+        "assessment_prompt",
+        "rubric",
+    }
+
+
+def test_revoked_during_preview(tmp_path):
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    before = lab.reopen()
+    revoked = []
+
+    def policy(action, raw):
+        return action != "inspect_dashboard" or not revoked
+
+    result = screen(
+        session(lab, policy),
+        "A",
+        "ALL",
+        "1",
+        "Changed",
+        "yes",
+        pause=lambda: revoked.append(True),
+    )
+    assert "Reopen the dashboard" in result
+    assert lab.reopen() == before
+
+
+def test_stale_original_is_exception(pair):
+    from tests.test_desktop_lab import permit, revision
+
+    lab, _, other = pair
+    lab.withdraw(*revision(lab, 2, withdrawn=True), permit)
+    result = screen(session(lab), "ALL", "X", "D", "ALL", "1", "Writing", "yes", "")
+    assert "Check original" in result and "Saved 1" in result, result
+    assert (
+        draft(lab).state.rows("assessment_context", other)[0]["task"]["value"]
+        == "Writing"
+    )

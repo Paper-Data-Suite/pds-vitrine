@@ -322,3 +322,46 @@ an unverified file. This is not a single transaction over the file copies.
 
 Run `python -m pytest tests/test_dossier_preparation.py -k distribute`
 in the isolated Linux environment.
+
+## C28 — Portfolio readiness across classes
+
+The trusted synthetic desktop caller can open
+`vitrine.dossier_dashboard.run_dashboard(session, read=..., output=...)`
+with the same Preparation session used by the response editor.
+Select one or several classes, then choose a list. The class selection
+stays in place after a save. Each bound portfolio counts once, including
+portfolios with no student responses. Students without an institutional
+portfolio binding are outside this view.
+
+| List | What the teacher sees |
+| --- | --- |
+| N | Everything needing attention, including portfolios ready for review |
+| W, P, R, S | Missing student work, prompt, rubric or scoring information |
+| D | An included item lacks assessment details, or a response needs an assignment |
+| C | An earlier review needs another look or revisions were requested |
+| V | All required evidence roles and assessment records are present for review |
+| X | Roster, access, size or linked evidence needs individual attention |
+| A | All visible portfolios, including current reviews with acknowledged gaps |
+
+Lists can overlap. A changed portfolio can be ready for another review.
+Reviewed means the preparation decision is current and permissions were
+checked. Neither status approves sharing. Previously acknowledged gaps
+stay visible on the reviewed row without triggering repeated tasks.
+
+Select portfolio numbers or ALL to edit responses, apply a template or
+save a template from one response. Select specific responses when prompted.
+With trusted intake enabled, B adds shared originals even before the first
+response arrives. F assigns common task text to supporting documents with
+no assessment record. Other fields start as unknown. Existing assessment
+records are left alone. Review the selection before saving.
+
+The inspect_dashboard decision covers visibility of a portfolio and
+its class and student label. Denied portfolios are omitted from counts.
+Individual assessment and review checks still apply. Exceptions cannot
+be edited through this screen and do not prevent edits elsewhere.
+Preview refresh checks the state and displayed identities before save.
+The lab does not expose its internal projection through the operational
+Home menu. Review decisions, disclosure and export remain separate.
+
+Run `python -m pytest tests/test_dossier_dashboard.py tests/test_dossier_preparation.py`
+in the synthetic Linux environment.

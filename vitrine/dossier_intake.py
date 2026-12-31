@@ -11,6 +11,7 @@ from .storage.dossier import RegistrationIntent
 from .storage.dossier_records import (
     PROFILE,
     Change,
+    Draft,
     check,
     digest,
     identity,
@@ -35,6 +36,13 @@ MEDIA = {
 
 
 @dataclass(frozen=True)
+class Destination:
+    draft: Draft
+    course: str
+    name: str
+
+
+@dataclass(frozen=True)
 class Intake:
     # Supplied by the trusted lab. Never enumerate workspace files.
     files: tuple[Path, ...]
@@ -56,7 +64,7 @@ class Original:
 
 @dataclass(frozen=True)
 class Copy:
-    work: Work
+    work: Work | Destination
     original: Original
     key: str
     registered: bool
@@ -138,7 +146,7 @@ class _DifferentOriginal(Exception):
 
 
 def _plan(
-    session: Preparation, w: Work, f: Original, expected: tuple[int, str]
+    session: Preparation, w: Work | Destination, f: Original, expected: tuple[int, str]
 ) -> Copy | None:
     d = w.draft
     key = "common_" + digest([session.lab.transaction, d.scope, f.role, f.sha])[:32]
@@ -183,7 +191,7 @@ def _plan(
 def distribute(
     session: Preparation,
     intake: Intake,
-    selected: tuple[Work, ...],
+    selected: tuple[Work | Destination, ...],
     expected: tuple[int, str],
     read: Callable[[str], str],
     say: Callable[[str], None],
