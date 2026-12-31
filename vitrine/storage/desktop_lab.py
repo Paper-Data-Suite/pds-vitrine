@@ -30,6 +30,15 @@ from vitrine.snapshot_distribution import (
 
 from . import store
 from .dossier import RegistrationIntent
+from .dossier_records import (
+    Body,
+    Change,
+    Entry,
+    History,
+    identity,
+    project,
+    registrations,
+)
 from .local_custody import SyntheticCustody, _exclusive, _parent, _read
 from .local_evidence import EvidenceContext, decode_evidence, registration_id
 from .paths import write_lock_path
@@ -42,7 +51,7 @@ def _check(ok: bool) -> None:
         raise ValueError("Unverified transition or divergent history.")
 
 
-Entry = tuple[EvidenceContext, RegistrationIntent]
+Policy = Callable[[str, bytes], bool]
 Grant = Callable[[EvidenceContext, RegistrationIntent, str], bool]
 
 
@@ -310,13 +319,20 @@ class DesktopLab:
             _check(not list(self.root.glob("vitrine-v2-stage-*")))
             self._activate()
 
-    def _verify(
-        self, history: tuple[tuple[EvidenceContext, RegistrationIntent], ...]
-    ) -> tuple[int, str]:
+    def _verify(self, history: History) -> tuple[int, str]:
         rev, digest, active = self.boundary(self.target)
         _exact(self.control / "active.json", active)
         heads: dict[str, Entry] = {}
-        for ctx, i in history:
+        if any(isinstance(event, Change) for event in history):
+            project(store.load_current_records(self.root), history)
+        for event in history:
+            if isinstance(event, Change):
+                body = event.successor(rev, digest)
+                rev += 1
+                digest = _hash(body)
+                _exact(self.target / f"state/revisions/{rev}.json", body)
+                continue
+            ctx, i = event
             _check(
                 ctx.bind(i) == i
                 and (rev, digest)
@@ -340,7 +356,7 @@ class DesktopLab:
         )
         return rev, digest
 
-    def _history(self) -> tuple[tuple[EvidenceContext, RegistrationIntent], ...]:
+    def _history(self) -> History:
         first, _, active = self.boundary(self.target)
         _exact(self.control / "active.json", active)
         current = json.loads(_read(self.target / "state/current.json", 4097)[0])
@@ -351,12 +367,16 @@ class DesktopLab:
             {p.name for p in revisions.iterdir()}
             == {f"{n}.json" for n in range(1, end + 1)}
         )
-        history = []
+        history: list[Entry | Change] = []
         requests = set()
         transactions = set()
         for n in range(first + 1, end + 1):
-            raw = _read(revisions / f"{n}.json", 65537)[0]
+            raw = _read(revisions / f"{n}.json", 1048577)[0]
             body = json.loads(raw)["added_records"][0]
+            _check(isinstance(body, dict))
+            if body.get("record_type") != "local_evidence":
+                history.append(Change(encode(body)))
+                continue
             transaction = registration_id(body)
             path = self.target / "dossier/registrations" / transaction / "intent.json"
             intent = RegistrationIntent.decode(_read(path, 16385)[0])
@@ -390,7 +410,7 @@ class DesktopLab:
 
     def _verified_history(
         self,
-    ) -> tuple[tuple[EvidenceContext, RegistrationIntent], ...]:
+    ) -> History:
         _check(not list(self.root.glob("vitrine-v2-stage-*")))
         history = self._history()
         self._verify(history)
@@ -401,7 +421,7 @@ class DesktopLab:
         with self.locked():
             _check(self.authorize("recover") is True)
             history = self._verified_history()
-            matches = [ctx for ctx, i in history if i == intent]
+            matches = [ctx for ctx, i in registrations(history) if i == intent]
             _check(len(matches) == 1)
             body = self._successor(matches[0], intent)
             receipt = receipt_bytes(
@@ -417,7 +437,7 @@ class DesktopLab:
                 return True
             return False
 
-    def reconstruct(self) -> tuple[tuple[EvidenceContext, RegistrationIntent], ...]:
+    def reconstruct(self) -> History:
         """Replay the disk chain and verify canonical bytes before returning any record."""
         with self.locked():
             try:
@@ -434,7 +454,7 @@ class DesktopLab:
 
     def reopen(
         self,
-        history: tuple[tuple[EvidenceContext, RegistrationIntent], ...] | None = None,
+        history: History | None = None,
     ) -> tuple[int, str]:
         with self.locked():
             _check(not list(self.root.glob("vitrine-v2-stage-*")))
@@ -456,7 +476,7 @@ class DesktopLab:
 
     def append(
         self,
-        history: tuple[tuple[EvidenceContext, RegistrationIntent], ...] | None,
+        history: History | None,
         ctx: EvidenceContext,
         adapter: SyntheticCustody,
     ) -> None:
@@ -511,11 +531,11 @@ class DesktopLab:
             ),
         )
 
-    def _audit(self, history: tuple[Entry, ...]) -> None:
+    def _audit(self, history: History) -> None:
         """Reject unaccounted custody entries. Never promote an orphan to a record."""
         base = self.target / "dossier"
         allowed: set[Path] = set()
-        for ctx, i in history:
+        for ctx, i in registrations(history):
             paths = i.paths(desktop=True)
             allowed.update(self.root / paths[key] for key in ("intent", "receipt"))
             if ctx.disposition == "active":
@@ -523,7 +543,7 @@ class DesktopLab:
                 allowed.add((self.root / paths["stage"]).parent)
             self._receipt(ctx, i)
         if not os.path.lexists(base):
-            _check(not history)
+            _check(not registrations(history))
             return
         _check(base.is_dir() and not base.is_symlink())
         for path in tuple(allowed):
@@ -541,7 +561,7 @@ class DesktopLab:
             self._audit(self._verified_history())
 
     def _new_entry(
-        self, history: tuple[Entry, ...], ctx: EvidenceContext, i: RegistrationIntent
+        self, history: History, ctx: EvidenceContext, i: RegistrationIntent
     ) -> tuple[int, str]:
         self._audit(history)
         _check(len(history) < 10000 and ctx.bind(i) == i)
@@ -549,10 +569,12 @@ class DesktopLab:
             all(
                 old.request_id != i.request_id
                 and old.transaction_id != i.transaction_id
-                for _, old in history
+                for _, old in registrations(history)
             )
         )
-        _advance({old.evidence_id: (c, old) for c, old in history}, ctx, i)
+        _advance(
+            {old.evidence_id: (c, old) for c, old in registrations(history)}, ctx, i
+        )
         current = self._verify(history)
         _check(current == (i.expected_state_revision, i.expected_state_sha256))
         for path in i.paths(desktop=True).values():
@@ -561,7 +583,7 @@ class DesktopLab:
 
     def _commit_entry(
         self,
-        history: tuple[Entry, ...],
+        history: History,
         ctx: EvidenceContext,
         i: RegistrationIntent,
         confirm: Callable[[], None],
@@ -584,6 +606,17 @@ class DesktopLab:
         _exact(self.root / paths["intent"], i.encode())
         data = _read(original, i.byte_length + 1)[0]
         _check(len(data) == i.byte_length and _hash(data) == i.sha256)
+        return self._publish_revision(history, (ctx, i), path, body, temporary, pointer)
+
+    def _publish_revision(
+        self,
+        history: History,
+        event: Entry | Change,
+        path: Path,
+        body: bytes,
+        temporary: Path,
+        pointer: bytes,
+    ) -> tuple[int, str]:
         _exclusive(path, body)
         _exclusive(temporary, pointer)
         _exact(path, body)
@@ -593,7 +626,7 @@ class DesktopLab:
                 temporary.name, "current.json", src_dir_fd=parent, dst_dir_fd=parent
             )
         _sync(self.target / "state")
-        return self._verify(history + ((ctx, i),))
+        return self._verify(history + (event,))
 
     def withdraw(
         self, ctx: EvidenceContext, i: RegistrationIntent, grant: Grant
@@ -621,7 +654,7 @@ class DesktopLab:
             head = next(
                 (
                     entry
-                    for entry in reversed(history)
+                    for entry in reversed(registrations(history))
                     if entry[1].evidence_id == i.evidence_id
                 ),
                 None,
@@ -651,3 +684,134 @@ class DesktopLab:
             history = self._verified_history()
             _check((ctx, i) in history and ctx.bind(i) == i)
             return self._receipt(ctx, i)
+
+    def _authorize_record(
+        self, policy: Policy, action: str, event: Change, expected: tuple[int, str]
+    ) -> None:
+        request = encode(
+            dict(
+                workspace=self.transaction,
+                baseline=_hash(self.control_bytes()),
+                state_revision=expected[0],
+                state_sha256=expected[1],
+                purpose="institutional_evidence",
+                action=action,
+                record=event.row(),
+            )
+        )
+        if policy(action, request) is not True:
+            raise PermissionError("Dossier operation denied.")
+
+    def _authorize_items(
+        self, policy: Policy, row: Body, expected: tuple[int, str]
+    ) -> None:
+        if row["record_type"] != "preparation_review":
+            return
+        vector = row["review_input"]
+        items = (item for section in vector["sections"] for item in section["items"])
+        for item, disclosure in zip(
+            items, vector["audience"]["disclosures"], strict=True
+        ):
+            request = encode(
+                dict(
+                    workspace=self.transaction,
+                    state_revision=expected[0],
+                    state_sha256=expected[1],
+                    scope=row["scope"],
+                    actor=row["actor"],
+                    purpose="institutional_evidence",
+                    review_input_sha256=row["review_input_sha256"],
+                    audience=vector["audience"],
+                    item=item,
+                    disclosure=disclosure,
+                )
+            )
+            if policy("review_item", request) is not True:
+                raise PermissionError("Evidence permission required.")
+
+    def control_bytes(self) -> bytes:
+        return _read(self.control / "active.json", 4097)[0]
+
+    def commit_dossier(
+        self, event: Change, expected: tuple[int, str], policy: Policy
+    ) -> tuple[int, str]:
+        """Validate the exact proposed record twice under the existing writer."""
+        with self.locked():
+            _check(
+                type(event) is Change
+                and type(event.raw) is bytes
+                and len(event.raw) <= 1000000
+            )
+            row = event.row()
+            _check(type(row.get("record_type")) is str and type(expected[0]) is int)
+            action = {
+                "institutional_binding": "activate_profile",
+                "local_association": "curate_local",
+                "assessment_context": "supply_context",
+                "preparation_review": "review_dossier",
+            }.get(row.get("record_type", ""))
+            if action is None:
+                raise ValueError("Unsupported dossier operation.")
+            self._authorize_record(policy, action, event, expected)
+            history = self._verified_history()
+            self._audit(history)
+            _check(len(history) < 10000 and self._verify(history) == expected)
+            records = store.load_current_records(self.root)
+            projection = project(records, history + (event,))
+            scope = row["scope"]
+            _check(
+                identity(records, scope, self.root)
+                == projection.binding(scope)["identity"]
+            )
+            rev, digest = expected
+            body = event.successor(rev, digest)
+            _check(len(body) <= 1048576)
+            path = self.target / f"state/revisions/{rev + 1}.json"
+            temporary = self.target / "state" / ("pending-" + _hash(body)[:32])
+            pointer = encode(
+                dict(
+                    schema_version="2", state_revision=rev + 1, state_sha256=_hash(body)
+                )
+            )
+            self._authorize_record(policy, action, event, expected)
+            self._authorize_items(policy, row, expected)
+            _check(self._verify(history) == expected)
+            self._audit(history)
+            _check(
+                identity(records, scope, self.root)
+                == projection.binding(scope)["identity"]
+            )
+            return self._publish_revision(
+                history, event, path, body, temporary, pointer
+            )
+
+    def review_current(self, scope: Body, expected_digest: str, policy: Policy) -> bool:
+        """Private freshness check, never an export or freeze grant."""
+        with self.locked():
+            inquiry = encode(
+                dict(
+                    workspace=self.transaction,
+                    scope=scope,
+                    review_input_sha256=expected_digest,
+                    purpose="institutional_evidence",
+                )
+            )
+            if policy("inspect_review", inquiry) is not True:
+                raise PermissionError("Review access required.")
+            history = self._verified_history()
+            self._audit(history)
+            records = store.load_current_records(self.root)
+            state = project(records, history)
+            if not state.is_current(scope, expected_digest):
+                return False
+            review = state.rows("preparation_review", scope)[0]
+            expected = self._verify(history)
+            self._authorize_record(
+                policy, "check_review", Change(encode(review)), expected
+            )
+            self._authorize_items(policy, review, expected)
+            _check(self._verify(history) == expected)
+            self._audit(history)
+            return bool(
+                identity(records, scope, self.root) == state.binding(scope)["identity"]
+            )

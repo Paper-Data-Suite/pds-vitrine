@@ -1,0 +1,644 @@
+"""B5 local-only dossier projection for the isolated desktop store."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from hashlib import sha256
+from pathlib import Path
+from typing import Any
+
+from vitrine.identity_state import collect_identity_state_issues, project_identity_state
+from vitrine.models import (
+    ActorAttribution,
+    Portfolio,
+    PortfolioProfileBinding,
+    ProfileRevisionRef,
+    VitrineRecord,
+)
+from vitrine.models.common import canonical_datetime_text, require_identifier
+from vitrine.subject_services import resolve_roster_student
+
+from .dossier import RegistrationIntent
+from .local_evidence import EvidenceContext
+from .serialization import canonical_json_bytes as encode
+
+Body = dict[str, Any]
+Entry = tuple[EvidenceContext, RegistrationIntent]
+ROLES = {
+    "cover": ("supporting_cover_sheet",),
+    "task": ("assessment_prompt",),
+    "responses": ("student_response",),
+    "evaluation": ("rubric", "scoring_context", "producer_feedback"),
+    "notes_for_reviewer": ("teacher_context", "other_authorized_support"),
+}
+REQUIRED = ("assessment_prompt", "student_response", "rubric", "scoring_context")
+FIELDS = (
+    "task",
+    "content_area",
+    "score",
+    "scale",
+    "scorer",
+    "scored_at",
+    "rubric_refs",
+    "feedback_refs",
+)
+PROFILE = ProfileRevisionRef(
+    portfolio_profile_id="institutional_local", profile_revision=1
+)
+TEMPLATE = dict(
+    purpose="institutional_evidence",
+    profile_revision=asdict(PROFILE),
+    sections=[dict(section_id=k, roles=v) for k, v in ROLES.items()],
+    required=REQUIRED,
+)
+
+
+def check(ok: bool) -> None:
+    if not ok:
+        raise ValueError("Invalid or stale dossier input.")
+
+
+def digest(value: object) -> str:
+    return sha256(encode(value)).hexdigest()
+
+
+def identifier(value: Any) -> str:
+    result = require_identifier(value, "dossier identifier")
+    check(value == result)
+    return result
+
+
+def text(value: Any) -> str:
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or len(value) > 4096
+        or any(c in value for c in "<>")
+        or not value.replace("\n", "").isprintable()
+    ):
+        raise ValueError("Expected bounded plain text.")
+    return value
+
+
+def ref(row: Body) -> Body:
+    return dict(id=row["id"], revision=row["revision"])
+
+
+def link(row: Body) -> Body:
+    return dict(kind=row["record_type"], **ref(row))
+
+
+@dataclass(frozen=True)
+class Change:
+    raw: bytes
+
+    def row(self) -> Body:
+        value = json.loads(self.raw)
+        if not isinstance(value, dict) or encode(value) != self.raw:
+            raise ValueError("Invalid dossier record.")
+        return value
+
+    def successor(self, revision: int, previous: str) -> bytes:
+        return encode(
+            dict(
+                schema_version="2",
+                state_revision=revision + 1,
+                previous_state_revision=revision,
+                previous_state_sha256=previous,
+                added_records=[self.row()],
+                intent_sha256=sha256(self.raw).hexdigest(),
+            )
+        )
+
+
+History = tuple[Entry | Change, ...]
+
+
+def registrations(history: History) -> tuple[Entry, ...]:
+    return tuple(e for e in history if not isinstance(e, Change))
+
+
+def identity(
+    records: tuple[VitrineRecord, ...], scope: Body, root: Path | None = None
+) -> Body:
+    pid = identifier(scope["portfolio_id"])
+    subject = identifier(scope["portfolio_subject_id"])
+    binding = identifier(scope["profile_binding_id"])
+    check(
+        encode(scope)
+        == encode(
+            dict(
+                portfolio_id=pid,
+                portfolio_subject_id=subject,
+                profile_binding_id=binding,
+                profile_revision=asdict(PROFILE),
+            )
+        )
+    )
+    check(
+        len(
+            [
+                p
+                for p in records
+                if isinstance(p, Portfolio)
+                and p.portfolio_id == pid
+                and p.portfolio_subject_id == subject
+            ]
+        )
+        == 1
+    )
+    check(
+        not any(
+            isinstance(p, PortfolioProfileBinding)
+            and (p.portfolio_id == pid or p.profile_binding_id == binding)
+            for p in records
+        )
+    )
+    state = project_identity_state(records)
+    check(not collect_identity_state_issues(state))
+    links = state.current_links(subject)
+    check(len(links) == 1)
+    current = links[0]
+    student = current.student_reference
+    check(state.current_subject_for_reference(student) == subject)
+    if root is not None:
+        resolution = resolve_roster_student(root, student)
+        check(
+            resolution.status == "resolvable"
+            and resolution.student is not None
+            and resolution.student.class_id == student.class_id
+        )
+    return {
+        k: dict(id=v, revision=1)
+        for k, v in dict(
+            decision=current.subject_link_id,
+            year=student.school_year,
+            class_link=student.class_id,
+            student=student.student_id,
+        ).items()
+    }
+
+
+class Projection:
+    """Reconstruct records from their exact predecessors, never from the latest label."""
+
+    def __init__(self, records: tuple[VitrineRecord, ...]):
+        self.records = records
+        self.stale: set[str] = set()
+        self.evidence: dict[str, Body] = {}
+        self.heads: dict[tuple[str, str], Body] = {}
+
+    def rows(self, kind: str, scope: Body) -> list[Body]:
+        return [
+            r for (k, _), r in self.heads.items() if k == kind and r["scope"] == scope
+        ]
+
+    def binding(self, scope: Body) -> Body:
+        rows = self.rows("institutional_binding", scope)
+        check(len(rows) == 1)
+        return rows[0]
+
+    def included(self, scope: Body) -> dict[str, Body]:
+        return {
+            r["id"]: r
+            for r in self.rows("local_association", scope)
+            if r["decision"] == "include"
+        }
+
+    def resolve(self, association: Body) -> Body:
+        evidence = self.evidence[association["evidence_ref"]["id"]]
+        check(
+            evidence["scope"] == association["scope"]
+            and evidence["disposition"] == "active"
+            and encode(link(evidence)) == encode(association["evidence_ref"])
+            and evidence["sha256"] == association["evidence_sha256"]
+        )
+        return evidence
+
+    def apply(self, event: Entry | Change) -> None:
+        if not isinstance(event, Change):
+            ctx, i = event
+            self.evidence[i.evidence_id] = ctx.body(i)
+            return
+        try:
+            row = event.row()
+            kind = row["record_type"]
+            key = (kind, identifier(row["id"]))
+            old = self.heads.get(key)
+            scope = row["scope"]
+            actor = ActorAttribution(**row["actor"])
+            check(actor.actor_kind == "authorized_adult")
+            when = canonical_datetime_text(datetime.fromisoformat(row["recorded_at"]))
+            authority = row["authority_ref"]
+            check(type(authority["revision"]) is int and authority["revision"] > 0)
+            base = dict(
+                schema_version="2",
+                record_type=kind,
+                id=key[1],
+                revision=old["revision"] + 1 if old else 1,
+                predecessor_ref=link(old) if old else None,
+                scope=scope,
+                actor=asdict(actor),
+                recorded_at=when,
+                authority_ref=dict(
+                    kind="authority",
+                    id=identifier(authority["id"]),
+                    revision=authority["revision"],
+                ),
+            )
+            if old:
+                check(
+                    encode(old["scope"]) == encode(scope) and when >= old["recorded_at"]
+                )
+            if kind == "institutional_binding":
+                check(
+                    old is None
+                    and key[1] == scope["profile_binding_id"]
+                    and not any(
+                        k == "institutional_binding"
+                        and v["scope"]["portfolio_id"] == scope["portfolio_id"]
+                        for (k, _), v in self.heads.items()
+                    )
+                )
+                fields = dict(
+                    template=TEMPLATE,
+                    profile_digest=digest(TEMPLATE),
+                    identity=identity(self.records, scope),
+                )
+            else:
+                check(encode(self.binding(scope)["scope"]) == encode(scope))
+                if kind == "local_association":
+                    fields = self.association(row, old)
+                elif kind == "assessment_context":
+                    fields = self.context(row, old)
+                elif kind == "preparation_review":
+                    check(not any(r["id"] != key[1] for r in self.rows(kind, scope)))
+                    fields = self.review(scope, row["review_input"], row["actor"], when)
+                else:
+                    raise ValueError("Unknown dossier record.")
+            check(event.raw == encode({**base, **fields}))
+            if kind == "preparation_review":
+                self.stale.discard(scope["profile_binding_id"])
+            else:
+                self.stale.add(scope["profile_binding_id"])
+            self.heads[key] = row
+        except (
+            KeyError,
+            IndexError,
+            TypeError,
+            AttributeError,
+            OverflowError,
+            RecursionError,
+        ) as exc:
+            raise ValueError("Malformed dossier record.") from exc
+
+    def association(self, row: Body, old: Body | None) -> Body:
+        role = row["role"]
+        check(role in ROLES[row["section_id"]])
+        fields = {
+            key: row[key]
+            for key in (
+                "section_id",
+                "role",
+                "decision",
+                "evidence_ref",
+                "evidence_sha256",
+            )
+        }
+        if row["decision"] == "remove":
+            check(old is not None and old["decision"] == "include")
+            if old is None:
+                raise ValueError
+            return {**{key: old[key] for key in fields}, "decision": "remove"}
+        check(row["decision"] == "include" and old is None)
+        self.resolve(row)
+        check(
+            not any(
+                a["role"] == role and a["evidence_ref"] == row["evidence_ref"]
+                for a in self.included(row["scope"]).values()
+            )
+        )
+        return fields
+
+    def context(self, row: Body, old: Body | None) -> Body:
+        items = self.included(row["scope"])
+        target = items[row["item_ref"]["id"]]
+        self.resolve(target)
+        item = link(target)
+        check(old is None or old["item_ref"] == item)
+        check(
+            not any(
+                c["id"] != row["id"] and c["item_ref"] == item
+                for c in self.rows("assessment_context", row["scope"])
+            )
+        )
+        result: Body = dict(item_ref=item)
+        for field in FIELDS:
+            value = row[field]
+            state = value["state"]
+            check(state in ("known", "unknown", "missing", "unavailable"))
+            if state != "known":
+                result[field] = dict(state=state)
+                continue
+            raw = value["value"]
+            if field in ("feedback_refs", "rubric_refs"):
+                check(isinstance(raw, list) and 0 < len(raw) <= 100)
+                links = []
+                for r in raw:
+                    check(r["id"] in items)
+                    associated = items[r["id"]]
+                    check(encode(r) == encode(link(associated)))
+                    check(
+                        associated["role"]
+                        == ("rubric" if field == "rubric_refs" else "producer_feedback")
+                    )
+                    self.resolve(associated)
+                    check(link(associated) not in links and associated != target)
+                    links.append(link(associated))
+                raw = links
+            elif field == "scored_at":
+                raw = canonical_datetime_text(datetime.fromisoformat(raw))
+            else:
+                raw = text(raw)
+            result[field] = dict(
+                state=state,
+                value=raw,
+                origin="teacher",
+                actor=row["actor"],
+                recorded_at=row["recorded_at"],
+            )
+        return result
+
+    def review(self, scope: Body, request: Body, actor: Body, when: str) -> Body:
+        binding = self.binding(scope)
+        items = self.included(scope)
+        order = [
+            item["item_id"]
+            for section in request["sections"]
+            for item in section["items"]
+        ]
+        check(
+            0 < len(order) <= 100
+            and len(order) == len(items)
+            and set(order) == set(items)
+        )
+        audience = request["audience"]
+        policy = audience["policy_revision"]
+        check(
+            type(policy) is int
+            and policy > 0
+            and audience["representation"] == "directory_package"
+        )
+        check(request["decision"] in ("prepare", "revise"))
+        check(len(audience["disclosures"]) == len(order))
+        sections: dict[str, list[Body]] = {k: [] for k in ROLES}
+        contexts = []
+        context_refs = []
+        disclosures = []
+        total = 0
+        for index, key in enumerate(order):
+            a = items[key]
+            evidence = self.resolve(a)
+            total += evidence["byte_length"]
+            check(total <= 256 * 1024 * 1024)
+            sections[a["section_id"]].append(
+                dict(
+                    item_id=key,
+                    kind="local",
+                    join=dict(association=ref(a), registration=ref(evidence)),
+                    materialization="copied_local_original",
+                    publication_digest=None,
+                    content_digest=evidence["sha256"],
+                )
+            )
+            matches = [
+                r
+                for r in self.rows("assessment_context", scope)
+                if r["item_ref"] == link(a)
+            ]
+            check(len(matches) == 1)
+            context = matches[0]
+            self.context(context, context)
+            contexts.append(
+                dict(item_id=key, context=ref(context), digest=digest(context))
+            )
+            context_refs.append(link(context))
+            grant = audience["disclosures"][index]
+            decision = grant["decision"]
+            check(type(decision["revision"]) is int and decision["revision"] > 0)
+            allowed = grant["allowed_fields"]
+            check(
+                isinstance(allowed, list)
+                and "original" in allowed
+                and len(allowed) == len(set(allowed))
+                and set(allowed) <= set(FIELDS) | {"original"}
+            )
+            disclosures.append(
+                dict(
+                    item_id=key,
+                    decision=dict(
+                        id=identifier(decision["id"]), revision=decision["revision"]
+                    ),
+                    allowed_fields=allowed,
+                )
+            )
+        check([i["item_id"] for group in sections.values() for i in group] == order)
+        slots: list[tuple[str, str | None]] = [
+            (role, next((k for k in order if items[k]["role"] == role), None))
+            for role in REQUIRED
+        ]
+        slots.extend((items[k]["role"], k) for k in order)
+        observations = []
+        check(len(request["observations"]) == len(slots))
+        for index, (role, key) in enumerate(slots):
+            ack = request["observations"][index]["acknowledgment"]
+            if key is None and ack is not None:
+                ack = dict(actor=actor, time=when, reason=text(ack["reason"]))
+            else:
+                check(ack is None)
+            if request["decision"] == "prepare":
+                check(key is not None or ack is not None)
+            observations.append(
+                dict(
+                    slot=role,
+                    item_id=key,
+                    state="present" if key else "missing",
+                    reason_code="inspected" if key else "not_provided",
+                    acknowledgment=ack,
+                )
+            )
+        review_input = dict(
+            domain="vitrine.dossier.review.v1",
+            scope=scope,
+            identity=binding["identity"],
+            purpose="institutional_evidence",
+            profile_digest=binding["profile_digest"],
+            sections=[dict(section_id=k, items=v) for k, v in sections.items()],
+            contexts=contexts,
+            observations=observations,
+            audience=dict(
+                recipient_scope=identifier(audience["recipient_scope"]),
+                representation="directory_package",
+                policy_revision=policy,
+                disclosures=disclosures,
+            ),
+            decision=request["decision"],
+        )
+        return dict(
+            ordered_item_refs=[
+                dict(kind="local", local_association_ref=link(items[k])) for k in order
+            ],
+            context_refs=context_refs,
+            observations=observations,
+            decision=request["decision"],
+            review_input=review_input,
+            review_input_sha256=digest(review_input),
+        )
+
+    def is_current(self, scope: Body, expected: str) -> bool:
+        reviews = self.rows("preparation_review", scope)
+        if len(reviews) != 1 or scope["profile_binding_id"] in self.stale:
+            return False
+        row = reviews[0]
+        try:
+            current = self.review(
+                scope, row["review_input"], row["actor"], row["recorded_at"]
+            )
+        except (ValueError, KeyError):
+            return False
+        return bool(
+            row["decision"] == "prepare"
+            and expected == row["review_input_sha256"] == current["review_input_sha256"]
+        )
+
+
+def project(records: tuple[VitrineRecord, ...], history: History) -> Projection:
+    result = Projection(records)
+    for event in history:
+        result.apply(event)
+    return result
+
+
+@dataclass(frozen=True)
+class Draft:
+    """Build explicit commands from a verified projection; commit validates again."""
+
+    state: Projection
+    scope: Body
+    actor: ActorAttribution
+    recorded_at: datetime
+    authority_id: str
+    authority_revision: int
+
+    def _base(self, kind: str, key: str) -> Body:
+        old = self.state.heads.get((kind, key))
+        return dict(
+            schema_version="2",
+            record_type=kind,
+            id=key,
+            revision=old["revision"] + 1 if old else 1,
+            predecessor_ref=link(old) if old else None,
+            scope=self.scope,
+            actor=asdict(self.actor),
+            recorded_at=canonical_datetime_text(self.recorded_at),
+            authority_ref=dict(
+                kind="authority", id=self.authority_id, revision=self.authority_revision
+            ),
+        )
+
+    def activate(self) -> Change:
+        return Change(
+            encode(
+                dict(
+                    **self._base(
+                        "institutional_binding", self.scope["profile_binding_id"]
+                    ),
+                    template=TEMPLATE,
+                    profile_digest=digest(TEMPLATE),
+                    identity=identity(self.state.records, self.scope),
+                )
+            )
+        )
+
+    def include(self, key: str, evidence_id: str, revision: int, role: str) -> Change:
+        evidence = self.state.evidence[evidence_id]
+        check(type(revision) is int and evidence["revision"] == revision)
+        sections = [section for section, roles in ROLES.items() if role in roles]
+        check(len(sections) == 1)
+        return Change(
+            encode(
+                dict(
+                    **self._base("local_association", key),
+                    role=role,
+                    section_id=sections[0],
+                    evidence_ref=link(evidence),
+                    evidence_sha256=evidence["sha256"],
+                    decision="include",
+                )
+            )
+        )
+
+    def remove(self, key: str) -> Change:
+        old = self.state.included(self.scope)[key]
+        return Change(
+            encode(
+                {**old, **self._base("local_association", key), "decision": "remove"}
+            )
+        )
+
+    def assess(self, key: str, item: str, fields: Body) -> Change:
+        check(set(fields) == set(FIELDS))
+        row = self._base("assessment_context", key)
+        row["item_ref"] = link(self.state.included(self.scope)[item])
+        for name, value in fields.items():
+            check(
+                set(value)
+                == ({"state", "value"} if value["state"] == "known" else {"state"})
+            )
+            row[name] = value
+            if value["state"] == "known":
+                row[name] = dict(
+                    **value,
+                    origin="teacher",
+                    actor=row["actor"],
+                    recorded_at=row["recorded_at"],
+                )
+        return Change(encode(row))
+
+    def review(
+        self,
+        key: str,
+        order: list[str],
+        audience: Body,
+        acknowledgments: dict[str, str],
+        decision: str,
+    ) -> Change:
+        base = self._base("preparation_review", key)
+        items = self.state.included(self.scope)
+        check(set(acknowledgments) <= set(REQUIRED))
+        check(
+            set(audience)
+            == {"recipient_scope", "representation", "policy_revision", "disclosures"}
+        )
+        check([g["item_id"] for g in audience["disclosures"]] == order)
+        request = dict(
+            sections=[dict(items=[dict(item_id=k) for k in order])],
+            observations=[
+                dict(
+                    acknowledgment=dict(reason=acknowledgments[r])
+                    if r in acknowledgments
+                    else None
+                )
+                for r in REQUIRED
+            ]
+            + [dict(acknowledgment=None) for _ in items],
+            audience=audience,
+            decision=decision,
+        )
+        fields = self.state.review(
+            self.scope, request, base["actor"], base["recorded_at"]
+        )
+        check(encode(fields["review_input"]["audience"]) == encode(audience))
+        return Change(encode({**base, **fields}))

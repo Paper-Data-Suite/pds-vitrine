@@ -195,3 +195,33 @@ repair remain separate work. Existing external copies cannot be revoked by
 this lab.
 
 Run `python -m pytest tests/test_desktop_lab.py tests/test_dossier_registration.py tests/test_local_custody.py tests/test_registration_commit.py` in a disposable Linux development environment.
+
+## C24 — Local dossier records in the synthetic desktop store
+
+The Linux lab now keeps profile activation, evidence inclusion and removal,
+assessment context and preparation reviews in the same revision history as
+local evidence. The original v1 store remains unchanged. A new institutional
+binding needs an existing unbound portfolio, one confirmed student link and
+a matching current roster entry. This deliberately excludes ambiguous and
+multi-link identities until a selection workflow exists.
+
+A teacher can correct a score without editing an original document.
+Known teacher entries, unknown, missing and unavailable values stay distinct.
+Rubric and feedback references must resolve to included items of the right
+role in the same dossier. Removing an association keeps its history.
+Preparing a review requires an acknowledgment for each missing required
+role. The review records item order, assessment revisions, audience and
+disclosures. Changing a score, removing work, replacing its original or
+withdrawing it invalidates the old preparation. Unrelated evidence does
+not require another review.
+
+The internal Draft builder is for trusted fixtures. DesktopLab.commit_dossier
+checks the proposed change and expected state under the writer lock.
+Review publication and freshness checks require individual disclosure
+approval. The policy callback is synthetic. Freshness alone never grants
+permission to distribute work. Interrupted writes with surplus files require
+inspection and cannot be silently adopted on retry.
+
+Run `python -m pytest tests/test_dossier_records.py` alongside the C23 tests.
+This does not enable application routing, teacher menus, cross-class batches,
+producer imports, freeze, export or native Windows operation.
