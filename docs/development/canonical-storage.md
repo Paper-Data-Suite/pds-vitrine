@@ -404,3 +404,44 @@ invalid evidence. A review decision does not freeze, share or export work.
 Run `python -m pytest tests/test_dossier_review.py` in the Linux lab.
 Tests use a synthetic resolver and byte-checking viewer. Interactive native
 viewing and operational audience resolution are separate integration work.
+
+## C30 — Local portfolio packets
+
+In the Linux synthetic dashboard, select the classes, then **E. Preview
+and export reviewed portfolios**. Pick one, several or ALL of the listed
+portfolios. Each gets its own directory. Check the intended audience,
+document order and allowed fields before confirming the contents, seal
+and local export separately. A class selection never grants access across
+students. Only use locations marked verified. No transfer or receipt by
+an external party is implied.
+
+Open `00-cover.html` in the verified folder. The print-friendly cover links
+to `01-index.html`, which links to the original documents in reviewed order.
+The generated pages omit roster identity, source paths, private review
+observations and decision identifiers. Original bytes are unchanged.
+Permitted text and originals can themselves identify a student. The
+teacher-facing screen maps each verified folder to its student.
+
+The trusted lab uses the current ReviewTools resolver and a separate policy
+decision at each packet stage. The packet_item decision covers each exact
+original and its allowed fields. The packet-level decision covers the whole
+plan including the generated pages. Denial stops the remaining work. Earlier
+verified results stay committed. A retry revalidates the current grants,
+exact review, inventory and bytes before returning a previous location.
+A revised review produces a new directory and retains the prior record.
+
+The local-only plan embeds the working composition, pointer, ordered
+dossier companion, renderer version, reviewed inputs and exact inventory.
+Freeze and seal confirmations are session-scoped. The seal is a content
+digest. The v2 lab persists the complete plan and seal in a single
+packet_export revision after verifying the published output. It does not
+create a production Snapshot Edition or change v1 snapshot routing.
+
+Publication uses the private synthetic workspace's vitrine-v2-packets
+directory. It requires an isolated teacher-owned account with no recipient
+access. Directory publication refuses replacement. Pending directories and
+unrecorded output are restricted to the lab and require inspection after
+interruption. Never distribute the parent directory. Do not use this lab
+for real student data or shared storage.
+
+Run `python -m pytest tests/test_dossier_export.py` with synthetic fixtures.

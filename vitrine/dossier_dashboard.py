@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 from typing import TextIO
 
 from vitrine.class_reflections import select
+from vitrine.dossier_export import run_packets
 from vitrine.dossier_intake import Destination, distribute
 from vitrine.dossier_preparation import Preparation, Work, _label, _line, edit_selected
 from vitrine.dossier_review import ReviewTools, guided
@@ -284,7 +285,27 @@ def run_dashboard(
                 count = sum(code in r.queues for r in group)
                 if code == "A" or count:
                     say(f"{code}. {title} ({len(group) if code == 'A' else count})")
+            packets = tuple(
+                r.destination for r in group if r.status == "Reviewed" and r.destination
+            )
+            if review and packets:
+                say(f"E. Preview and export reviewed portfolios ({len(packets)})")
             choice = read("Choose a list, or Enter to return: ").strip().upper()
+            if choice == "E" and review and packets:
+                try:
+                    run_packets(session, review, packets, expected, read, say)
+                except (
+                    PermissionError,
+                    ValueError,
+                    KeyError,
+                    OSError,
+                    VitrineStorageError,
+                ):
+                    say(
+                        "Export stopped. Only locations already marked verified may be used. Check access and review status."
+                    )
+                    return
+                continue
             if not choice:
                 return
             shown = tuple(r for r in group if choice == "A" or choice in r.queues)

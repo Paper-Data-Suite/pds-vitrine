@@ -358,6 +358,7 @@ class Projection:
                 check(
                     encode(old["scope"]) == encode(scope) and when >= old["recorded_at"]
                 )
+            fields: Body
             if kind == "institutional_binding":
                 check(
                     old is None
@@ -377,6 +378,12 @@ class Projection:
                 check(encode(self.binding(scope)["scope"]) == encode(scope))
                 if kind == "local_association":
                     fields = self.association(row, old)
+                elif kind == "packet_export":
+                    from .dossier_packet import receipt
+
+                    check(old is None)
+                    fields = receipt(self, scope)
+                    check(key[1] == "packet_" + fields["seal_sha256"][:32])
                 elif kind == "assessment_template":
                     check(old is None)
                     fields = self.template_fields(row)
@@ -392,7 +399,7 @@ class Projection:
             check(event.raw == encode({**base, **fields}))
             if kind == "preparation_review":
                 self.stale.discard(scope["profile_binding_id"])
-            elif kind != "assessment_template":
+            elif kind not in ("assessment_template", "packet_export"):
                 self.stale.add(scope["profile_binding_id"])
             self.heads[key] = row
         except (
