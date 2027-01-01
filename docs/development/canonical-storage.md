@@ -494,3 +494,55 @@ See [C35 individual review and export](c35-individual-performance.md) for the se
 See [C36 dashboard performance](c36-dashboard-performance.md) for replay validation, queue return and timing boundaries.
 
 See [C37 sustained queue](c37-sustained-queue.md) for a full class, repeat export and interrupted review.
+
+## C38 — Review with shared explanations
+
+In the synthetic dashboard, choose one or more classes and open **Needs
+attention** or **All**. Check which students are listed.
+
+1. If you have the assignment prompt or blank rubric, use **B. Attach a
+   shared prompt or rubric** when document intake is available. Select
+   the students and check the preview before saving. Never distribute
+   marked work as a common document.
+2. If materials are genuinely unavailable for the same reason, choose
+   **H. Review with shared explanations**. It appears when at least two
+   portfolios in the review queue lack the same prompt, rubric or scoring
+   information. Use **G. Guided review** for entirely individual answers.
+3. Enter a reason once for each shared gap. For example, “The prompt was
+   given orally during the discussion.” Keep names and private details
+   out of shared text. Press Enter to answer individually for that gap.
+4. Inspect the student's work and choose **P. Prepare**. Check the
+   explanations shown. Type a number to change one for this student
+   only. Press Enter when asked for a replacement to defer this review.
+   Confirm only when the explanations fit this student and audience.
+
+Suggestions expire when you leave the queue. A confirmed review keeps
+its own explanation. Student work always needs an individual explanation
+if missing. Changes to the student's included work or assessment context
+during the queue require individual answers. A student with a document
+already attached receives no explanation for its absence.
+
+### Classroom measurement
+
+Run `python -B -m scripts.measure_dossier_queue --shared` for the shared
+workflow. Omit the flag for the [C37 individual baseline](c37-sustained-queue.md).
+The Linux fixture uses 30 students out of 90, each missing the same three
+supporting materials.
+
+| Measure | Individual | Shared |
+| --- | ---: | ---: |
+| Free-text explanations | 90 | 3 |
+| Inspections and explicit confirmations | 30 each | 30 each |
+| Dashboard answers including two exports and exit | 194 | 107 |
+| Median per review | 2.71 s | 2.61 s |
+| Slowest review | 3.52 s | 3.72 s |
+| Review queue processing | 81.32 s | 79.92 s |
+| Class export | 80.40 s | 65.63 s |
+| Repeat export | 16.91 s | 19.21 s |
+
+The 87 fewer answers come entirely from reduced typing. This count excludes
+the initial seven-answer assessment setup and separate recovery exercise.
+The shared run verified the correct original in all 30 packets, unchanged
+files on repeat export and reopening an interrupted individual decision in
+another class. Timings are single scripted observations on a shared executor.
+They exclude teacher reading and typing. Export code was unchanged.

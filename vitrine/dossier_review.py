@@ -140,6 +140,33 @@ def audience_matches(
     return encode(audience) == encode(review["review_input"]["audience"])
 
 
+def _missing(draft: Draft) -> tuple[str, ...]:
+    roles = {item["role"] for item in draft.state.included(draft.scope).values()}
+    return tuple(role for role in REQUIRED if role not in roles)
+
+
+def shared_gaps(queue: tuple[PortfolioRow, ...]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for row in queue:
+        if row.destination:
+            for role in _missing(row.destination.draft):
+                if role != "student_response":
+                    counts[role] = counts.get(role, 0) + 1
+    return {role: counts[role] for role in REQUIRED if counts.get(role, 0) >= 2}
+
+
+def _same_work(initial: PortfolioRow, draft: Draft) -> bool:
+    if not initial.destination:
+        return False
+    old = initial.destination.draft
+    return (
+        old.scope == draft.scope
+        and old.state.included(old.scope) == draft.state.included(draft.scope)
+        and old.state.rows("assessment_context", old.scope)
+        == draft.state.rows("assessment_context", draft.scope)
+    )
+
+
 def _inspect(
     session: Preparation,
     tools: ReviewTools,
@@ -150,6 +177,7 @@ def _inspect(
     read: Callable[[str], str],
     say: Callable[[str], None],
     refresh: Callable[[], None],
+    suggestions: dict[str, str],
 ) -> str:
     state = draft.state
     items = state.included(draft.scope)
@@ -237,9 +265,9 @@ def _inspect(
         return "stop"
     reasons = {}
     if choice == "p":
-        roles = {a["role"] for a in items.values()}
-        for role in REQUIRED:
-            if role in roles:
+        for role in _missing(draft):
+            if role in suggestions:
+                reasons[role] = suggestions[role]
                 continue
             reason = read(
                 f"{LABELS[role]} missing. Why can review proceed? (Enter to defer): "
@@ -250,17 +278,35 @@ def _inspect(
             check(reason.isprintable())
             reasons[role] = text(reason)
     decision = "prepare" if choice == "p" else "revise"
-    change = draft.review(key, order, audience, reasons, decision)
-    for role, reason in reasons.items():
-        say(f"{LABELS[role]} · {reason}")
     action = (
         "Confirm inspection and mark prepared"
         if choice == "p"
         else "Confirm inspection and request revision"
     )
-    if read(f"{action} for {label}? [y/N] ").strip().lower() not in ("yes", "y"):
+    editable = bool(reasons.keys() & suggestions.keys())
+    while True:
+        for number, (role, reason) in enumerate(reasons.items(), 1):
+            prefix = f"{number}. " if editable else ""
+            say(f"{prefix}{LABELS[role]} · {reason}")
+        if editable:
+            say(
+                "Check these explanations. Type a number to change one for this student only."
+            )
+        answer = read(f"{action} for {label}? [y/N] ").strip().lower()
+        if answer in ("yes", "y"):
+            break
+        if editable and answer in {str(n) for n in range(1, len(reasons) + 1)}:
+            role = tuple(reasons)[int(answer) - 1]
+            replacement = read(
+                f"{LABELS[role]} · New explanation (Enter to defer): "
+            ).strip()
+            if replacement:
+                check(replacement.isprintable())
+                reasons[role] = text(replacement)
+                continue
         say("No review saved.")
         return "skip"
+    change = draft.review(key, order, audience, reasons, decision)
     refresh()
     current()
 
@@ -286,7 +332,21 @@ def guided(
     load: Callable[[str | None], tuple[State, tuple[PortfolioRow, ...]]],
     read: Callable[[str], str],
     say: Callable[[str], None],
+    *,
+    shared: bool = False,
 ) -> set[str]:
+    suggestions = {}
+    if shared:
+        say(
+            "For this list only. Leave out student names and private details. Each student still needs your approval."
+        )
+        for role, count in shared_gaps(queue).items():
+            reason = read(
+                f"{LABELS[role]} missing for {count}. Why can review proceed? (Enter to ask individually): "
+            ).strip()
+            if reason:
+                check(reason.isprintable())
+                suggestions[role] = text(reason)
     completed: set[str] = set()
 
     def summary() -> set[str]:
@@ -367,8 +427,22 @@ def guided(
                             say("Keep all items in their sections.")
                             continue
                         order = list(changed)
+                use = suggestions if suggestions and _same_work(initial, draft) else {}
+                if suggestions and not use:
+                    say(
+                        "Work changed. Enter explanations individually for this student."
+                    )
                 result = _inspect(
-                    session, tools, draft, expected, order, contexts, read, say, refresh
+                    session,
+                    tools,
+                    draft,
+                    expected,
+                    order,
+                    contexts,
+                    read,
+                    say,
+                    refresh,
+                    use,
                 )
                 if result == "stop":
                     return summary()

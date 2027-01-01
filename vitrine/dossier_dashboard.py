@@ -8,7 +8,7 @@ from vitrine.class_reflections import select
 from vitrine.dossier_export import run_packets
 from vitrine.dossier_intake import Destination, distribute
 from vitrine.dossier_preparation import Preparation, Work, _label, _line, edit_selected
-from vitrine.dossier_review import ReviewTools, audience_matches, guided
+from vitrine.dossier_review import ReviewTools, audience_matches, guided, shared_gaps
 from vitrine.models import ClassQualifiedStudentRef
 from vitrine.storage.dossier_records import (
     REQUIRED,
@@ -382,18 +382,22 @@ def run_dashboard(
                 say("Check the roster, access or original work before editing.")
                 continue
             actions = []
+            common = shared_gaps(queue) if review else {}
             if review and queue:
                 actions.append(f"G. Guided review ({len(queue)})")
+            if common:
+                actions.append("H. Review with shared explanations")
             if can_edit:
                 actions.append("Select portfolios (1,3 or ALL)")
             if can_add:
-                actions.append("B. Add shared originals")
+                actions.append("B. Attach a shared prompt or rubric")
             if can_support:
                 actions.append("F. Supporting document details")
             answer = read("   ".join(actions) + "   Enter to return: ").strip()
             if not answer:
                 return
-            if answer.upper() == "G" and review and queue:
+            shared = answer.upper() == "H" and bool(common)
+            if (answer.upper() == "G" or shared) and review and queue:
                 pending = guided(
                     session,
                     review,
@@ -401,6 +405,7 @@ def run_dashboard(
                     lambda key: _dashboard(session, review, key),
                     read,
                     say,
+                    shared=shared,
                 )
                 continue
             support = can_support and answer.upper() == "F"

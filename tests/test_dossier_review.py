@@ -207,3 +207,144 @@ def test_stop_leaves_authorized_pending_list(pair):
     assert "Saved 1. Left for later 1." in result
     assert "Pending · english10_p2" in result
     assert draft(lab).state.rows("preparation_review", other)[0]["decision"] == "revise"
+
+
+@pytest.fixture
+def two_classes(pair):
+    from dataclasses import replace
+
+    lab, _, other = pair
+    changed(lab)
+    save(lab, replace(draft(lab), scope=other).assess("c2", "a2", fields(task="Essay")))
+    return lab, other
+
+
+SHARED = ("ALL", "N", "H", "Oral prompt", "No rubric", "Conference")
+
+
+def reasons(lab, target):
+    (review,) = draft(lab).state.rows("preparation_review", target)
+    return {
+        entry["slot"]: entry["acknowledgment"]["reason"]
+        for entry in review["observations"]
+        if entry["acknowledgment"]
+    }
+
+
+def test_shared_exception_does_not_cross_classes(two_classes):
+    lab, other = two_classes
+    result, seen = screen(
+        lab, *SHARED, "i", "p", "2", "Alternate rubric", "yes", "i", "p", "y", ""
+    )
+    assert len(seen) == 2 and "Saved 2" in result
+    assert "Alternate rubric" not in result.split("Review 2 of 2")[-1]
+    assert reasons(lab, other) == dict(
+        assessment_prompt="Oral prompt",
+        rubric="Alternate rubric",
+        scoring_context="Conference",
+    )
+    assert reasons(lab, scope) == dict(
+        assessment_prompt="Oral prompt",
+        rubric="No rubric",
+        scoring_context="Conference",
+    )
+
+
+def test_blank_shared_field_and_present_material(two_classes):
+    lab, other = two_classes
+    add_original(lab, scope, "prompt", "assessment_prompt", 31)
+    save(lab, draft(lab).assess("cp", "promptlink", fields(task="Prompt")))
+    result, seen = screen(
+        lab,
+        "ALL",
+        "N",
+        "H",
+        "",
+        "Conference",
+        "i",
+        "p",
+        "Oral",
+        "Separate",
+        "y",
+        "i",
+        "",
+        "p",
+        "Unavailable",
+        "y",
+        "",
+    )
+    assert len(seen) == 3 and "Saved 2" in result
+    assert reasons(lab, other)["assessment_prompt"] == "Oral"
+    assert reasons(lab, other)["rubric"] == "Separate"
+    assert reasons(lab, scope) == dict(
+        rubric="Unavailable", scoring_context="Conference"
+    )
+
+
+def test_shared_suggestions_not_saved_or_carried_forward(two_classes):
+    lab, _ = two_classes
+    before = lab.reopen()
+    result, seen = screen(
+        lab, *SHARED, "i", "p", "n", "i", "p", "1", "", "N", "G", "i", "p", "", "s", ""
+    )
+    assert len(seen) == 3 and "Deferred" in result
+    assert lab.reopen() == before
+
+
+def test_shared_review_still_requires_inspection_and_fresh_access(two_classes):
+    lab, _ = two_classes
+    before = lab.reopen()
+    result, seen = screen(lab, *SHARED, "i", "s", "", viewer=lambda: False)
+    assert seen and "Inspection incomplete" in result
+    revoked = []
+    result, _ = screen(
+        lab,
+        *SHARED,
+        "i",
+        "p",
+        "y",
+        pause=lambda: revoked.append(True),
+        policy=lambda action, _: not (revoked and action == "review_item"),
+    )
+    assert revoked and "Reopen the dashboard" in result and lab.reopen() == before
+
+
+def test_changed_work_discards_shared_reasons(two_classes):
+    lab, other = two_classes
+    result, _ = screen(
+        lab,
+        *SHARED,
+        "e",
+        "1",
+        "1",
+        "Different task",
+        "y",
+        "i",
+        "p",
+        "Revised prompt",
+        "Specific rubric",
+        "Pending",
+        "y",
+        "s",
+        "",
+    )
+    assert "Work changed" in result
+    assert reasons(lab, other) == dict(
+        assessment_prompt="Revised prompt",
+        rubric="Specific rubric",
+        scoring_context="Pending",
+    )
+
+
+def test_no_shared_reason_for_missing_student_work(two_classes):
+    from dataclasses import replace
+
+    from vitrine.dossier_dashboard import _dashboard
+    from vitrine.dossier_review import shared_gaps
+
+    lab, other = two_classes
+    for target, key, n in ((scope, "a1", 41), (other, "a2", 42)):
+        add_original(lab, target, f"prompt{n}", "assessment_prompt", n)
+        save(lab, replace(draft(lab), scope=target).remove(key))
+    rows = _dashboard(session(lab))[1]
+    assert shared_gaps(rows) == {"rubric": 2, "scoring_context": 2}

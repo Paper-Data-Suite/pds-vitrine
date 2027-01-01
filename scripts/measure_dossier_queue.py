@@ -1,5 +1,6 @@
 """C37 Linux-only synthetic queue. No external workspace or input paths."""
 
+import argparse
 import json
 from dataclasses import replace
 from io import StringIO
@@ -42,8 +43,10 @@ def report(label, value):
     print(label, json.dumps(value), flush=True)
 
 
-def exercise(lab, size):
-    answers = iter(["1", "A", "G", *DECISION * size, *EXPORT, *EXPORT, ""])
+def exercise(lab, size, shared=False):
+    setup = ["H", *DECISION[2:5]] if shared else ["G"]
+    decision = ["i", "p", "yes"] if shared else DECISION
+    answers = iter(["1", "A", *setup, *decision * size, *EXPORT, *EXPORT, ""])
     output = StringIO()
     boundaries = []
     prompts = []
@@ -75,8 +78,8 @@ def exercise(lab, size):
         session(lab), read=read, output=output, review=ReviewTools(resolve, view)
     )
     assert next(answers, None) is None and len(seen) == size
-    assert len(boundaries) == size + 4 and len(prompts) == 4 + size * len(
-        DECISION
+    assert len(boundaries) == size + 4 and len(prompts) == 3 + len(setup) + size * len(
+        decision
     ) + 2 * len(EXPORT)
     assert output.getvalue().count("Prepared. Nothing shared.") == size
     paths = [
@@ -156,7 +159,7 @@ def recover(lab, size):
     restarted.audit()
 
 
-def run(size=30):
+def run(size=30, *, shared=False):
     if not __debug__ or size not in (3, 30):
         raise ValueError("Run with assertions enabled and a supported synthetic size.")
     with TemporaryDirectory() as tmp:
@@ -165,7 +168,7 @@ def run(size=30):
         assert f"Saved {3 * size}." in result, result[-400:]
         before = lab.reopen()[0]
         report("ready", size)
-        files = exercise(lab, size)
+        files = exercise(lab, size, shared)
         assert lab.reopen()[0] == before + 2 * size
         recover(lab, size)
         assert snapshot(lab) == files
@@ -173,4 +176,6 @@ def run(size=30):
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--shared", action="store_true")
+    run(shared=parser.parse_args().shared)
