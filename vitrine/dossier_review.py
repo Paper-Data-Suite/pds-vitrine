@@ -80,25 +80,19 @@ def _describe(
         )
 
 
-def _inspect(
+def _audience(
     session: Preparation,
     tools: ReviewTools,
     draft: Draft,
     expected: State,
+    key: str,
     order: list[str],
     contexts: dict[str, Body],
-    read: Callable[[str], str],
-    say: Callable[[str], None],
-    refresh: Callable[[], None],
-) -> str:
-    state = draft.state
-    items = state.included(draft.scope)
-    lab = session.lab
-    previous = state.rows("preparation_review", draft.scope)
-    key = previous[0]["id"] if previous else "review_" + digest(draft.scope)[:32]
+) -> tuple[bytes, str, Body]:
+    items = draft.state.included(draft.scope)
     request = encode(
         dict(
-            workspace=lab.transaction,
+            workspace=session.lab.transaction,
             state=expected,
             scope=draft.scope,
             actor=asdict(draft.actor),
@@ -117,7 +111,7 @@ def _inspect(
         )
     )
     label, raw = tools.resolve(request)
-    check(text(label).isprintable() and isinstance(raw, dict))
+    check(len(text(label)) <= 200 and label.isprintable() and isinstance(raw, dict))
     frozen = encode(raw)
     audience = json.loads(frozen)
     # Validate the complete ordered disclosure vector without saving anything.
@@ -125,6 +119,48 @@ def _inspect(
         draft.review(key, order, audience, {}, "revise")
     except (TypeError, IndexError, AttributeError) as exc:
         raise ValueError("Incomplete audience decision.") from exc
+    return request, label, audience
+
+
+def _saved_order(review: Body) -> list[str]:
+    return [ref["local_association_ref"]["id"] for ref in review["ordered_item_refs"]]
+
+
+def audience_matches(
+    session: Preparation,
+    tools: ReviewTools,
+    draft: Draft,
+    expected: State,
+    review: Body,
+    contexts: dict[str, Body],
+) -> bool:
+    order = _saved_order(review)
+    _, _, audience = _audience(
+        session, tools, draft, expected, review["id"], order, contexts
+    )
+    return encode(audience) == encode(review["review_input"]["audience"])
+
+
+def _inspect(
+    session: Preparation,
+    tools: ReviewTools,
+    draft: Draft,
+    expected: State,
+    order: list[str],
+    contexts: dict[str, Body],
+    read: Callable[[str], str],
+    say: Callable[[str], None],
+    refresh: Callable[[], None],
+) -> str:
+    state = draft.state
+    items = state.included(draft.scope)
+    lab = session.lab
+    previous = state.rows("preparation_review", draft.scope)
+    key = previous[0]["id"] if previous else "review_" + digest(draft.scope)[:32]
+    request, label, audience = _audience(
+        session, tools, draft, expected, key, order, contexts
+    )
+    frozen = encode(audience)
     say(f"Prepared for {label} · Review only. Nothing will be shared.")
     entries = {i.evidence_id: (ctx, i) for ctx, i in registrations(lab.reconstruct())}
 
@@ -287,6 +323,11 @@ def guided(
                 for k, item in items.items()
                 if item["section_id"] == section
             ]
+            if "U" in row.queues:
+                order = _saved_order(state.rows("preparation_review", draft.scope)[0])
+                say(
+                    "Sharing rules changed. Check who can see each item before confirming."
+                )
             contexts = {
                 c["item_ref"]["id"]: c
                 for c in state.rows("assessment_context", draft.scope)

@@ -131,7 +131,8 @@ def test_receipt_and_changed_disclosure(lab):
     vector = audience("a1")
     vector["disclosures"][0]["allowed_fields"].append("task")
     save(lab, draft(lab).review("review", ["a1"], vector, GAPS, "prepare"))
-    assert "Export stopped" in run(lab, *YES)
+    stale = run(lab, "")
+    assert "Review again" in stale and "E. Preview" not in stale
     result = run(lab, *YES, provider=new)
     assert "Verified 1" in result, result
     (updated,) = set(folder.parent.iterdir()) - {folder}
@@ -182,3 +183,79 @@ def test_partial_class_stops_at_revocation(pair):
     assert "Verified 1 of 2" in result and "Export stopped" in result, result
     assert len(draft(lab).state.rows("packet_export", other)) == 1
     assert not draft(lab).state.rows("packet_export", scope)
+
+
+def changed_policy(raw):
+    label, terms = resolve(raw)
+    if json.loads(raw)["scope"] == scope:
+        terms["policy_revision"] = 2
+    return label, terms
+
+
+def test_review_again_then_export(lab):
+    from tests.test_dossier_review import APPROVE, screen
+
+    assert "Verified 1" in run(lab, *YES)
+    (prior,) = (lab.root / "vitrine-v2-packets").iterdir()
+    saved = {p: p.read_bytes() for p in prior.rglob("*") if p.is_file()}
+    before = lab.reopen()
+    result, seen = screen(lab, "U", *APPROVE[2:], "", provider=changed_policy)
+    assert "Prepared. Nothing shared." in result and len(seen) == 1, result
+    assert lab.reopen()[0] == before[0] + 1
+    review = draft(lab).state.rows("preparation_review", scope)[0]
+    assert review["revision"] == 2
+    assert review["review_input"]["audience"]["policy_revision"] == 2
+    assert "Verified 1" in run(lab, *YES, provider=changed_policy)
+    assert len(draft(lab).state.rows("packet_export", scope)) == 2
+    assert all(p.read_bytes() == data for p, data in saved.items())
+
+
+def test_review_again_mixed_classes(pair):
+    lab, _, other = pair
+    save(lab, replace(draft(lab), scope=other).assess("c2", "a2", fields(task="Essay")))
+    save(
+        lab,
+        replace(draft(lab), scope=other).review(
+            "r2", ["a2"], audience("a2"), GAPS, "prepare"
+        ),
+    )
+    result = run(lab, "ALL", "U", "s", *YES, provider=changed_policy)
+    assert result.count("2 portfolios · 1 reviewed") >= 2
+    assert "Review 1 of 1" in result and "Verified 1 of 1" in result
+    assert not draft(lab).state.rows("packet_export", scope)
+    assert len(draft(lab).state.rows("packet_export", other)) == 1
+
+
+def test_review_unavailable(lab):
+    before = lab.reopen()
+
+    def unavailable(raw):
+        raise PermissionError("private decision")
+
+    for provider in (unavailable, lambda _: ("private decision", {})):
+        result = run(lab, "X", "", provider=provider)
+        assert "Check sharing permissions" in result
+        assert all(
+            s not in result
+            for s in ("E. Preview", "U. Review", "private decision", "Draft")
+        )
+    assert lab.reopen() == before
+
+
+def test_review_again_permissions_change_at_confirmation(lab):
+    from tests.test_dossier_review import APPROVE, screen
+
+    before = lab.reopen()
+    changed = []
+
+    def provider(raw):
+        label, terms = changed_policy(raw)
+        if changed:
+            terms["policy_revision"] = 3
+        return label, terms
+
+    result, _ = screen(
+        lab, "U", *APPROVE[2:], provider=provider, pause=lambda: changed.append(True)
+    )
+    assert changed and "Reopen the dashboard" in result
+    assert lab.reopen() == before

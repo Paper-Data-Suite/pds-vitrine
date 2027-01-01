@@ -447,3 +447,22 @@ for real student data or shared storage.
 Run `python -m pytest tests/test_dossier_export.py` with synthetic fixtures.
 
 See the [C31 integration audit](c31-integration-audit.md) for reproduced blockers and the remaining teacher handoff checks.
+
+## C32 — Review again when sharing rules change
+
+In the synthetic dashboard, choose your classes. If the audience or what
+it may see has changed, choose **U. Review again**. Only affected students
+appear in this queue. Inspect each item in the previously reviewed order,
+check the audience and allowed details, and confirm a new decision. Skip
+a student to leave that portfolio pending. Your classes stay selected.
+Other current portfolios remain available under **E**.
+
+A new decision preserves the student’s work and earlier packets. It does
+not recall copies already exported. If sharing permissions cannot be
+checked, look under **X. Exceptions** and restore access before trying
+again. A further change during confirmation stops the save.
+
+The trusted review host must resolve current terms locally during dashboard
+refresh under the lab lock. The resolver must not prompt or re-enter the
+store. A dashboard without ReviewTools shows recorded preparation status
+only and cannot export. Export always checks permissions independently.

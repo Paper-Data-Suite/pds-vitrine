@@ -8,7 +8,7 @@ from vitrine.class_reflections import select
 from vitrine.dossier_export import run_packets
 from vitrine.dossier_intake import Destination, distribute
 from vitrine.dossier_preparation import Preparation, Work, _label, _line, edit_selected
-from vitrine.dossier_review import ReviewTools, guided
+from vitrine.dossier_review import ReviewTools, audience_matches, guided
 from vitrine.models import ClassQualifiedStudentRef
 from vitrine.storage.dossier_records import (
     REQUIRED,
@@ -34,6 +34,7 @@ SLOTS = {
 }
 QUEUES = {
     "N": "Needs attention",
+    "U": "Review again · Sharing rules changed",
     "W": "Missing work",
     "P": "Missing prompt",
     "R": "Missing rubric",
@@ -72,7 +73,11 @@ class PortfolioRow:
 
 
 def _row(
-    session: Preparation, expected: State, draft: Draft, ident: Body
+    session: Preparation,
+    expected: State,
+    draft: Draft,
+    ident: Body,
+    tools: ReviewTools | None,
 ) -> PortfolioRow | None:
     scope = draft.scope
     lab = session.lab
@@ -155,6 +160,7 @@ def _row(
     ):
         return blocked("Review portfolio size")
     reviews = state.rows("preparation_review", scope)
+    changed = False
     current = False
     if reviews:
         review = reviews[0]
@@ -167,6 +173,22 @@ def _row(
                 lab._authorize_items(session.policy, review, expected)
         except PermissionError:
             return blocked("Check permissions")
+        if current and tools:
+            try:
+                changed = not audience_matches(
+                    session, tools, draft, expected, review, contexts
+                )
+            except (
+                OSError,
+                ValueError,
+                TypeError,
+                KeyError,
+                IndexError,
+                AttributeError,
+                RuntimeError,
+            ):
+                return blocked("Check sharing permissions")
+            current = not changed
     gaps = [
         role for role in REQUIRED if not any(i["role"] == role for i in items.values())
     ]
@@ -200,6 +222,9 @@ def _row(
                 if reviews[0]["decision"] == "prepare"
                 else "Revision requested"
             )
+            if changed:
+                queues.add("U")
+                status = "Review again · Sharing rules changed"
         elif gaps or missing_details:
             status = "Incomplete"
         else:
@@ -219,7 +244,9 @@ def _row(
     )
 
 
-def _dashboard(session: Preparation) -> tuple[State, tuple[PortfolioRow, ...]]:
+def _dashboard(
+    session: Preparation, tools: ReviewTools | None = None
+) -> tuple[State, tuple[PortfolioRow, ...]]:
     lab = session.lab
     with lab.locked():
         history = lab._verified_history()
@@ -238,7 +265,7 @@ def _dashboard(session: Preparation) -> tuple[State, tuple[PortfolioRow, ...]]:
                 session.authority_id,
                 session.authority_revision,
             )
-            row = _row(session, expected, draft, binding["identity"])
+            row = _row(session, expected, draft, binding["identity"], tools)
             if row:
                 result.append(row)
         return expected, tuple(sorted(result, key=lambda r: (r.course, r.name, r.key)))
@@ -259,7 +286,7 @@ def run_dashboard(
     try:
         chosen: tuple[str, ...] = ()
         while True:
-            expected, rows = _dashboard(session)
+            expected, rows = _dashboard(session, review)
             courses = tuple(sorted({r.course for r in rows}))
             say("Portfolio readiness")
             if not courses:
@@ -291,6 +318,18 @@ def run_dashboard(
             if review and packets:
                 say(f"E. Preview and export reviewed portfolios ({len(packets)})")
             choice = read("Choose a list, or Enter to return: ").strip().upper()
+            if choice == "U" and review:
+                changed_rows = tuple(r for r in group if "U" in r.queues)
+                if changed_rows:
+                    guided(
+                        session,
+                        review,
+                        changed_rows,
+                        lambda: _dashboard(session, review),
+                        read,
+                        say,
+                    )
+                continue
             if choice == "E" and review and packets:
                 try:
                     run_packets(session, review, packets, expected, read, say)
@@ -340,7 +379,14 @@ def run_dashboard(
             if not answer:
                 return
             if answer.upper() == "G" and review and queue:
-                guided(session, review, queue, lambda: _dashboard(session), read, say)
+                guided(
+                    session,
+                    review,
+                    queue,
+                    lambda: _dashboard(session, review),
+                    read,
+                    say,
+                )
                 continue
             support = can_support and answer.upper() == "F"
             bulk = can_add and answer.upper() == "B"
@@ -351,7 +397,7 @@ def run_dashboard(
                 continue
 
             def refresh() -> None:
-                latest, fresh = _dashboard(session)
+                latest, fresh = _dashboard(session, review)
                 check(
                     latest == expected
                     and [r.signature() for r in fresh] == [r.signature() for r in rows]
