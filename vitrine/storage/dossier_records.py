@@ -230,6 +230,7 @@ class Projection:
         self.records = records
         self.stale: set[str] = set()
         self.evidence: dict[str, Body] = {}
+        self.registrations: dict[str, Entry] = {}
         self.heads: dict[tuple[str, str], Body] = {}
 
     def rows(self, kind: str, scope: Body) -> list[Body]:
@@ -263,6 +264,7 @@ class Projection:
         if not isinstance(event, Change):
             ctx, i = event
             self.evidence[i.evidence_id] = ctx.body(i)
+            self.registrations[i.evidence_id] = event
             return
         try:
             members = event.members()

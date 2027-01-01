@@ -263,8 +263,9 @@ def run_packets(
     # One consistent snapshot for the whole selection. Never wait for input
     # or hand output to a user callback with the writer held.
     packets = []
+    focus = frozenset(t.draft.scope["profile_binding_id"] for t in chosen)
     with s.lab.locked():
-        _, current, state = _load(s)
+        _, current, state = s.lab._verified_view(focus=focus)
         check(current == expected)
         for candidate in candidates:
             label, _ = _validate(s, tools, candidate, "preview", expected, state)
@@ -289,7 +290,7 @@ def run_packets(
             say("Cancelled. No export.")
             return
         with s.lab.locked():
-            _, current, state = _load(s)
+            _, current, state = s.lab._verified_view(focus=focus)
             check(current == expected)
             for packet in packets:
                 _validate(s, tools, packet, phase, expected, state)

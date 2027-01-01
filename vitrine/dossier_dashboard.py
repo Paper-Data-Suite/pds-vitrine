@@ -1,7 +1,7 @@
 """Portfolio-level queues for trusted, synthetic desktop preparation sessions."""
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import TextIO
 
 from vitrine.class_reflections import select
@@ -243,14 +243,16 @@ def _row(
 
 
 def _dashboard(
-    session: Preparation, tools: ReviewTools | None = None
+    session: Preparation, tools: ReviewTools | None = None, key: str | None = None
 ) -> tuple[State, tuple[PortfolioRow, ...]]:
     lab = session.lab
     with lab.locked():
-        _, expected, state = lab._verified_view()
+        _, expected, state = lab._verified_view(focus=frozenset([key]) if key else None)
         result = []
         for (kind, _), binding in state.heads.items():
-            if kind != "institutional_binding":
+            if kind != "institutional_binding" or (
+                key and binding["scope"]["profile_binding_id"] != key
+            ):
                 continue
             draft = Draft(
                 state,
@@ -274,6 +276,8 @@ def run_dashboard(
     review: ReviewTools | None = None,
 ) -> None:
     """Filter once across classes. Reload after each edit without silently expanding scope."""
+
+    session = replace(session, lab=session.lab.dashboard_session())
 
     def say(line: str) -> None:
         print(line, file=output)
@@ -320,7 +324,7 @@ def run_dashboard(
                         session,
                         review,
                         changed_rows,
-                        lambda: _dashboard(session, review),
+                        lambda key: _dashboard(session, review, key),
                         read,
                         say,
                     )
@@ -378,7 +382,7 @@ def run_dashboard(
                     session,
                     review,
                     queue,
-                    lambda: _dashboard(session, review),
+                    lambda key: _dashboard(session, review, key),
                     read,
                     say,
                 )

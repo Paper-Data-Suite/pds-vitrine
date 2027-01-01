@@ -488,3 +488,5 @@ The only shipped lab format here is vitrine-local-html-v1. The second
 format in tests/test_dossier_packet_history.py is a simulated upgrade.
 
 See [C34 classroom measurements](c34-classroom-performance.md) for synthetic timings, read counts and remaining performance limits.
+
+See [C35 individual review and export](c35-individual-performance.md) for the session boundaries, measurements and remaining work.

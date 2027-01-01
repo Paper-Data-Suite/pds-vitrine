@@ -20,7 +20,6 @@ from vitrine.storage.dossier_records import (
     digest,
     identity,
     link,
-    registrations,
     text,
 )
 from vitrine.storage.local_evidence import EvidenceContext
@@ -162,7 +161,8 @@ def _inspect(
     )
     frozen = encode(audience)
     say(f"Prepared for {label} · Review only. Nothing will be shared.")
-    entries = {i.evidence_id: (ctx, i) for ctx, i in registrations(lab.reconstruct())}
+    # read_current independently verifies the live head and grants before viewing.
+    entries = state.registrations
 
     def current() -> None:
         name, latest = tools.resolve(request)
@@ -283,7 +283,7 @@ def guided(
     session: Preparation,
     tools: ReviewTools,
     queue: tuple[PortfolioRow, ...],
-    load: Callable[[], tuple[State, tuple[PortfolioRow, ...]]],
+    load: Callable[[str | None], tuple[State, tuple[PortfolioRow, ...]]],
     read: Callable[[str], str],
     say: Callable[[str], None],
 ) -> None:
@@ -292,7 +292,7 @@ def guided(
     def summary() -> None:
         say(f"Saved {len(completed)}. Left for later {len(queue) - len(completed)}.")
         if len(completed) != len(queue):
-            _, visible = load()
+            _, visible = load(None)
             remaining = {r.key for r in queue} - completed
             for pending in visible:
                 if pending.key in remaining and pending.status != "Reviewed":
@@ -302,7 +302,7 @@ def guided(
 
     for pos, initial in enumerate(queue, 1):
         while True:
-            expected, rows = load()
+            expected, rows = load(initial.key)
             row = next((r for r in rows if r.key == initial.key), None)
             if (
                 not row
@@ -340,7 +340,7 @@ def guided(
                 break
 
             def refresh() -> None:
-                latest, all_rows = load()
+                latest, all_rows = load(initial.key)
                 check(
                     latest == expected
                     and any(r.signature() == row.signature() for r in all_rows)

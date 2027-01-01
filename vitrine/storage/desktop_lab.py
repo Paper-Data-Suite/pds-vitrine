@@ -14,13 +14,15 @@ import re
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from vitrine.models import (
     SnapshotEdition,
     SnapshotEntry,
     SnapshotExportArtifact,
+    VitrineRecord,
 )
 from vitrine.snapshot_custody import snapshot_edition_root
 from vitrine.snapshot_distribution import (
@@ -40,7 +42,7 @@ from .dossier_records import (
     project,
     registrations,
 )
-from .local_custody import SyntheticCustody, _exclusive, _parent, _read
+from .local_custody import SyntheticCustody, _exclusive, _identity, _parent, _read
 from .local_evidence import EvidenceContext, decode_evidence, registration_id
 from .paths import write_lock_path
 from .registration import Registration, receipt_bytes
@@ -106,7 +108,7 @@ def _rename(source: Path, target: Path) -> None:
         os.fsync(fd)
 
 
-def _inventory(root: Path) -> dict[str, bytes]:
+def _inventory(root: Path, directories: set[str] | None = None) -> dict[str, bytes]:
     _check(not root.is_symlink())
     result = {}
     for base, dirs, files in os.walk(root, followlinks=False, onerror=_fail):
@@ -115,6 +117,8 @@ def _inventory(root: Path) -> dict[str, bytes]:
             rel = path.relative_to(root)
             _check(not path.is_symlink() and rel.parts[0] in ("state", "snapshots"))
             if name in dirs:
+                if directories is not None:
+                    directories.add(rel.as_posix())
                 continue
             if rel.parts[0] == "snapshots":
                 result[rel.as_posix()] = _read(path, 33554433)[0]
@@ -166,12 +170,28 @@ def _fail(error: OSError) -> None:
     raise error
 
 
+@dataclass
+class _Session:
+    # No grants, original bytes or mutable dossier projections are retained.
+    files: dict[str, bytes] | None = None
+    directories: set[str] = field(default_factory=set)
+    records: tuple[VitrineRecord, ...] = ()
+    revision: int = 0
+    digest: str = ""
+    originals: dict[Path, tuple[str, tuple[int, ...]]] = field(default_factory=dict)
+
+
 @dataclass(frozen=True)
 class DesktopLab:
     root: Path
     transaction: str
     backup: dict[str, bytes]
     authorize: Callable[[str], bool]
+
+    _session: _Session | None = field(default=None, repr=False, compare=False)
+
+    def dashboard_session(self) -> DesktopLab:
+        return replace(self, _session=_Session())
 
     @property
     def target(self) -> Path:
@@ -200,15 +220,28 @@ class DesktopLab:
             _sync(lock.parent)
 
     def baseline(self) -> tuple[int, str, bytes]:
-        _check(_inventory(self.root / "vitrine") == self.backup)
-        pointer = store._load_current_pointer(self.root)
-        state, digest, records, _, history = store._load_validated_state(
-            self.root, pointer.state_revision
-        )
-        _check(digest == pointer.state_sha256)
-        store._validate_canonical_write_history(
-            self.root, state, state_history=history, current_records=records
-        )
+        directories: set[str] = set()
+        files = _inventory(self.root / "vitrine", directories)
+        _check(files == self.backup)
+        session = self._session
+        if session is not None and session.files is not None:
+            _check(files == session.files and directories == session.directories)
+            revision, digest = session.revision, session.digest
+        else:
+            pointer = store._load_current_pointer(self.root)
+            state, digest, records, _, history = store._load_validated_state(
+                self.root, pointer.state_revision
+            )
+            _check(digest == pointer.state_sha256)
+            store._validate_canonical_write_history(
+                self.root, state, state_history=history, current_records=records
+            )
+            revision = state.state_revision
+            if session is not None:
+                session.records = records
+                session.revision, session.digest = revision, digest
+                session.directories = directories
+                session.files = files
         intent = encode(
             dict(
                 transaction=self.transaction,
@@ -219,7 +252,7 @@ class DesktopLab:
                 inventory={k: _hash(v) for k, v in self.backup.items()},
             )
         )
-        return state.state_revision, digest, intent
+        return revision, digest, intent
 
     def boundary(self, base: Path, write: bool = False) -> tuple[int, str, bytes]:
         rev, digest, intent = self.baseline()
@@ -328,21 +361,29 @@ class DesktopLab:
     def _verify(self, history: History) -> tuple[int, str]:
         return self._verify_projection(history)[0]
 
-    def _verified_view(self) -> tuple[History, tuple[int, str], Projection]:
+    def _verified_view(
+        self, *, focus: frozenset[str] | None = None
+    ) -> tuple[History, tuple[int, str], Projection]:
         """One locked read. Never reuse the result across a prompt or grant."""
         _check(not list(self.root.glob("vitrine-v2-stage-*")))
         history = self._history()
         self._audit(history)
-        current, state = self._verify_projection(history)
+        current, state = self._verify_projection(history, focus)
         return history, current, state
 
     def _verify_projection(
-        self, history: History
+        self, history: History, focus: frozenset[str] | None = None
     ) -> tuple[tuple[int, str], Projection]:
         rev, digest, active = self.boundary(self.target)
         _exact(self.control / "active.json", active)
         heads: dict[str, Entry] = {}
-        projection = project(store.load_current_records(self.root), history)
+        session = self._session
+        records = (
+            store.load_current_records(self.root)
+            if session is None
+            else deepcopy(session.records)
+        )
+        projection = project(records, history)
         for event in history:
             if isinstance(event, Change):
                 body = event.successor(rev, digest)
@@ -359,11 +400,21 @@ class DesktopLab:
             _advance(heads, ctx, i)
             paths = i.paths(desktop=True)
             _exact(self.root / paths["intent"], i.encode())
-            data = _read(
-                self.root / ctx.original(i).paths(desktop=True)["original"],
-                i.byte_length + 1,
-            )[0]
-            _check(len(data) == i.byte_length and _hash(data) == i.sha256)
+            path = self.root / ctx.original(i).paths(desktop=True)["original"]
+            # Only intermediate, read-only previews may defer hashing unrelated
+            # bytes. Every effect and whole dashboard still checks all originals.
+            unrelated = focus is not None and ctx.profile_binding_id not in focus
+            if unrelated and session is not None and path in session.originals:
+                with _parent(path) as fd:
+                    stamp = _identity(
+                        os.stat(path.name, dir_fd=fd, follow_symlinks=False)
+                    )
+                _check(session.originals[path] == (i.sha256, stamp))
+            else:
+                data, stamp = _read(path, i.byte_length + 1)
+                _check(len(data) == i.byte_length and _hash(data) == i.sha256)
+                if session is not None:
+                    session.originals[path] = (i.sha256, stamp)
             body = self._successor(ctx, i)
             rev += 1
             digest = _hash(body)

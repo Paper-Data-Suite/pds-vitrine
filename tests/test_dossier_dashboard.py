@@ -196,3 +196,79 @@ def test_single_original_read_per_refresh_and_tamper_between_views(
     with pytest.raises(ValueError):
         _dashboard(s)
     assert reads == [path, path]
+
+
+def test_focused_view_checks_only_selected_row_and_rechecks_access(pair, monkeypatch):
+    from vitrine.storage import desktop_lab
+
+    lab, _, other = pair
+    lab = lab.dashboard_session()
+    reads = []
+    original = desktop_lab._read
+    inspected = []
+    revoked = []
+
+    def count(path, limit):
+        if path.name == "original":
+            reads.append(path)
+        return original(path, limit)
+
+    def policy(action, raw):
+        if action == "inspect_dashboard":
+            inspected.append(raw)
+            return not revoked
+        return True
+
+    monkeypatch.setattr(desktop_lab, "_read", count)
+    s = session(lab, policy)
+    assert len(_dashboard(s)[1]) == len(reads) == len(inspected) == 2
+    reads.clear()
+    inspected.clear()
+    key = other["profile_binding_id"]
+    (row,) = _dashboard(s, key=key)[1]
+    assert row.key == key and len(reads) == len(inspected) == 1
+    revoked.append(True)
+    assert not _dashboard(s, key=key)[1]
+    assert len(inspected) == 2
+
+
+@pytest.mark.parametrize("target", ["original", "legacy", "directory"])
+def test_dashboard_session_rejects_drift(pair, target):
+    import os
+
+    lab, _, other = pair
+    s = session(lab.dashboard_session())
+    _, rows = _dashboard(s)
+    assert len(rows) == 2
+    if target == "directory":
+        (lab.root / "vitrine/state/records/unexpected").mkdir(parents=True)
+    else:
+        if target == "original":
+            entry = rows[0].destination.draft.state.registrations["local01"][1]
+            path = lab.root / entry.paths(desktop=True)["original"]
+        else:
+            path = lab.root / "vitrine/state/current.json"
+        stamp = path.stat()
+        path.write_bytes(b"!" * stamp.st_size)
+        os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    with pytest.raises(ValueError):
+        _dashboard(s, key=other["profile_binding_id"])
+
+
+def test_dashboard_session_rechecks_original_bytes_even_with_matching_stamp(
+    pair, monkeypatch
+):
+    from vitrine.storage import desktop_lab
+
+    lab, _, other = pair
+    s = session(lab.dashboard_session())
+    _, rows = _dashboard(s)
+    entry = rows[0].destination.draft.state.registrations["local01"][1]
+    path = lab.root / entry.paths(desktop=True)["original"]
+    stamp = desktop_lab._identity(path.stat())
+    path.write_bytes(b"!" * stamp[2])
+    monkeypatch.setattr(desktop_lab, "_identity", lambda _: stamp)
+    with pytest.raises(ValueError):
+        _dashboard(s, key=scope["profile_binding_id"])
+    with pytest.raises(ValueError):
+        s.lab.reopen()
