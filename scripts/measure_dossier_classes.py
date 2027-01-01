@@ -291,6 +291,63 @@ def resume_batch(classes, size):
         assert lab.reopen()[0] == before[0] + 2
 
 
+def consecutive():
+    """Time two decisions and two exports without restarting the dashboard."""
+    from io import StringIO
+
+    from tests.test_dossier_review import resolve
+    from vitrine.dossier_dashboard import run_dashboard
+    from vitrine.dossier_review import ReviewTools
+
+    with TemporaryDirectory() as tmp:
+        lab = fixture(Path(tmp), 3, 30)
+        assert "Saved 90." in menu(
+            lab, "ALL", "ALL", "A", "Essay", "Writing", "1–4", "y"
+        )
+        decision = [
+            "i",
+            "p",
+            "Prompt pending",
+            "Rubric pending",
+            "Scoring pending",
+            "yes",
+        ]
+        export = ["E", "1", "y", "y", "y"]
+        answers = iter(
+            ["ALL", "A", "G", *decision, *decision, "", *export, *export, ""]
+        )
+        output = StringIO()
+        started = perf_counter()
+        steps = iter(["open", "select", "first", "second", "return", "export", "reuse"])
+        times = {}
+
+        def read(prompt):
+            nonlocal started
+            if prompt.startswith(("Choose a list,", "I. Inspect")):
+                now = perf_counter()
+                times[next(steps)] = round(now - started, 3)
+                started = now
+            return next(answers)
+
+        run_dashboard(
+            session(lab),
+            read=read,
+            output=output,
+            review=ReviewTools(
+                resolve,
+                lambda _, media, data: media == "application/pdf" and data == PDF,
+            ),
+        )
+        assert next(answers, None) is None and next(steps, None) is None
+        result = output.getvalue()
+        assert result.count("Prepared. Nothing shared.") == 2
+        paths = [
+            line for line in result.splitlines() if line.startswith("Verified 1 of 1")
+        ]
+        assert len(paths) == 2 and paths[0] == paths[1]
+        print(times)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("classes", type=int, choices=(1, 3))
@@ -298,8 +355,13 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--extended", action="store_true")
     mode.add_argument("--resume-batch", action="store_true")
+    mode.add_argument("--consecutive", action="store_true")
     args = parser.parse_args()
-    if args.resume_batch:
+    if args.consecutive:
+        if (args.classes, args.size) != (3, 30):
+            parser.error("--consecutive requires 3 30")
+        consecutive()
+    elif args.resume_batch:
         resume_batch(args.classes, args.size)
     else:
         run(args.classes, args.size, args.extended)

@@ -114,7 +114,7 @@ def _inventory(root: Path, directories: set[str] | None = None) -> dict[str, byt
     for base, dirs, files in os.walk(root, followlinks=False, onerror=_fail):
         for name in dirs + files:
             path = Path(base) / name
-            rel = path.relative_to(root)
+            rel = Path(*path.parts[len(root.parts) :])
             _check(not path.is_symlink() and rel.parts[0] in ("state", "snapshots"))
             if name in dirs:
                 if directories is not None:
@@ -170,9 +170,21 @@ def _fail(error: OSError) -> None:
     raise error
 
 
+_REPLAY_LIMIT = 8 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class _Replay:
+    current: tuple[int, str]
+    history: History
+    revisions: tuple[bytes, ...]
+    projection: Projection
+
+
 @dataclass
 class _Session:
-    # No grants, original bytes or mutable dossier projections are retained.
+    # Never retain grants or original bytes. Only return copies of replay data.
+    replay: _Replay | None = None
     files: dict[str, bytes] | None = None
     directories: set[str] = field(default_factory=set)
     records: tuple[VitrineRecord, ...] = ()
@@ -366,16 +378,71 @@ class DesktopLab:
     ) -> tuple[History, tuple[int, str], Projection]:
         """One locked read. Never reuse the result across a prompt or grant."""
         _check(not list(self.root.glob("vitrine-v2-stage-*")))
-        history = self._history()
+        boundary = self.boundary(self.target)
+        first, _, active = boundary
+        _exact(self.control / "active.json", active)
+        session = self._session
+        prior = session.replay if session else None
+        if prior is not None and self._same_chain(prior, first):
+            self._audit(prior.history)
+            for ctx, intent in registrations(prior.history):
+                _exact(
+                    self.root / intent.paths(desktop=True)["intent"], intent.encode()
+                )
+                self._verify_original(ctx, intent, focus)
+            end, digest = prior.current
+            _exact(
+                self.target / "state/current.json",
+                encode(
+                    dict(schema_version="2", state_revision=end, state_sha256=digest)
+                ),
+            )
+            return deepcopy(prior.history), prior.current, deepcopy(prior.projection)
+        history = self._history(first)
         self._audit(history)
-        current, state = self._verify_projection(history, focus)
+        current, state = self._verify_projection(history, focus, boundary)
         return history, current, state
 
+    def _same_chain(self, prior: _Replay, first: int) -> bool:
+        end, digest = prior.current
+        pointer = encode(
+            dict(schema_version="2", state_revision=end, state_sha256=digest)
+        )
+        if _read(self.target / "state/current.json", 4097)[0] != pointer:
+            return False
+        revisions = self.target / "state/revisions"
+        _check(end == first + len(prior.revisions))
+        _check(
+            {p.name for p in revisions.iterdir()}
+            == {f"{n}.json" for n in range(1, end + 1)}
+        )
+        for n, raw in enumerate(prior.revisions, first + 1):
+            _exact(revisions / f"{n}.json", raw)
+        return True
+
     def _verify_projection(
-        self, history: History, focus: frozenset[str] | None = None
+        self,
+        history: History,
+        focus: frozenset[str] | None = None,
+        boundary: tuple[int, str, bytes] | None = None,
     ) -> tuple[tuple[int, str], Projection]:
-        rev, digest, active = self.boundary(self.target)
+        rev, digest, active = boundary or self.boundary(self.target)
         _exact(self.control / "active.json", active)
+        revisions: list[bytes] = []
+        budget = (
+            _REPLAY_LIMIT if self._session is not None and boundary is not None else -1
+        )
+
+        def remember(raw: bytes) -> None:
+            nonlocal budget
+            if budget < 0:
+                return
+            budget -= len(raw)
+            if budget >= 0:
+                revisions.append(raw)
+            else:
+                revisions.clear()
+
         heads: dict[str, Entry] = {}
         session = self._session
         records = (
@@ -387,6 +454,7 @@ class DesktopLab:
         for event in history:
             if isinstance(event, Change):
                 body = event.successor(rev, digest)
+                remember(body)
                 rev += 1
                 digest = _hash(body)
                 _exact(self.target / f"state/revisions/{rev}.json", body)
@@ -400,22 +468,9 @@ class DesktopLab:
             _advance(heads, ctx, i)
             paths = i.paths(desktop=True)
             _exact(self.root / paths["intent"], i.encode())
-            path = self.root / ctx.original(i).paths(desktop=True)["original"]
-            # Only intermediate, read-only previews may defer hashing unrelated
-            # bytes. Every effect and whole dashboard still checks all originals.
-            unrelated = focus is not None and ctx.profile_binding_id not in focus
-            if unrelated and session is not None and path in session.originals:
-                with _parent(path) as fd:
-                    stamp = _identity(
-                        os.stat(path.name, dir_fd=fd, follow_symlinks=False)
-                    )
-                _check(session.originals[path] == (i.sha256, stamp))
-            else:
-                data, stamp = _read(path, i.byte_length + 1)
-                _check(len(data) == i.byte_length and _hash(data) == i.sha256)
-                if session is not None:
-                    session.originals[path] = (i.sha256, stamp)
+            self._verify_original(ctx, i, focus)
             body = self._successor(ctx, i)
+            remember(body)
             rev += 1
             digest = _hash(body)
             _exact(self.target / f"state/revisions/{rev}.json", body)
@@ -423,11 +478,42 @@ class DesktopLab:
             self.target / "state/current.json",
             encode(dict(schema_version="2", state_revision=rev, state_sha256=digest)),
         )
+        if session is not None and boundary is not None:
+            # Bound the additional encoded history retained per dashboard.
+            session.replay = (
+                _Replay(
+                    (rev, digest),
+                    deepcopy(history),
+                    tuple(revisions),
+                    deepcopy(projection),
+                )
+                if budget >= 0
+                else None
+            )
         return (rev, digest), projection
 
-    def _history(self) -> History:
-        first, _, active = self.boundary(self.target)
-        _exact(self.control / "active.json", active)
+    def _verify_original(
+        self, ctx: EvidenceContext, i: RegistrationIntent, focus: frozenset[str] | None
+    ) -> None:
+        session = self._session
+        path = self.root / ctx.original(i).paths(desktop=True)["original"]
+        # Only intermediate, read-only previews may defer hashing unrelated
+        # bytes. Every effect and whole dashboard still checks all originals.
+        unrelated = focus is not None and ctx.profile_binding_id not in focus
+        if unrelated and session is not None and path in session.originals:
+            with _parent(path) as fd:
+                stamp = _identity(os.stat(path.name, dir_fd=fd, follow_symlinks=False))
+            _check(session.originals[path] == (i.sha256, stamp))
+        else:
+            data, stamp = _read(path, i.byte_length + 1)
+            _check(len(data) == i.byte_length and _hash(data) == i.sha256)
+            if session is not None:
+                session.originals[path] = (i.sha256, stamp)
+
+    def _history(self, first: int | None = None) -> History:
+        if first is None:
+            first, _, active = self.boundary(self.target)
+            _exact(self.control / "active.json", active)
         current = json.loads(_read(self.target / "state/current.json", 4097)[0])
         end = current["state_revision"]
         _check(type(end) is int and first <= end <= first + 10000)
@@ -722,7 +808,7 @@ class DesktopLab:
         """Return only the requested active head after a fresh scope-specific decision."""
         with self.locked():
             _allow(grant, ctx, i, "preview")
-            history = self._verified_history()
+            history, current, _ = self._verified_view()
             head = next(
                 (
                     entry
@@ -732,10 +818,8 @@ class DesktopLab:
                 None,
             )
             _check(head == (ctx, i) and ctx.disposition == "active")
-            self._audit(history)
             _allow(grant, ctx, i, "read")
-            self._verify(history)
-            self._audit(history)
+            _check(self._verified_view()[1] == current)
             data = _read(
                 self.root / i.paths(desktop=True)["original"], i.byte_length + 1
             )[0]
@@ -897,8 +981,7 @@ class DesktopLab:
                 )
             )
             authorize(True)
-            _check(self._verify(history) == expected)
-            self._audit(history)
+            _check(self._verified_view()[1] == expected)
             validate_students()
             return self._publish_revision(
                 history, event, path, body, temporary, pointer

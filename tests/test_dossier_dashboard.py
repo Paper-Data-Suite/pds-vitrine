@@ -272,3 +272,110 @@ def test_dashboard_session_rechecks_original_bytes_even_with_matching_stamp(
         _dashboard(s, key=scope["profile_binding_id"])
     with pytest.raises(ValueError):
         s.lab.reopen()
+
+
+@pytest.mark.parametrize("damage", ["revision", "extra", "intent", "receipt"])
+def test_same_pointer_does_not_hide_history_changes(tmp_path, damage):
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    s = session(lab.dashboard_session())
+    (rev, _), rows = _dashboard(s)
+    assert s.lab._session.replay is not None
+    revisions = lab.target / "state/revisions"
+    if damage == "extra":
+        (revisions / f"{rev + 1}.json").write_bytes(b"{}")
+    else:
+        entry = rows[0].destination.draft.state.registrations["local01"][1]
+        path = (
+            revisions / f"{rev}.json"
+            if damage == "revision"
+            else lab.root / entry.paths(desktop=True)[damage]
+        )
+        data = path.read_bytes()
+        path.write_bytes(data[:-1] + b"!")
+    with pytest.raises(ValueError):
+        _dashboard(s)
+
+
+def test_replay_is_private_and_replaced_on_commit(tmp_path):
+    from tests.test_dossier_records import fields
+
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    s = session(lab.dashboard_session())
+    before, rows = _dashboard(s)
+    rows[0].destination.draft.state.heads.clear()
+    _, fresh = _dashboard(s)
+    assert fresh[0].status == "Reviewed"
+    fresh[0].destination.draft.state.heads.clear()
+    assert _dashboard(s)[1][0].status == "Reviewed"
+    save(lab, draft(lab).assess("c1", "a1", fields(task="Updated")))
+    after, revised = _dashboard(s)
+    assert after[0] == before[0] + 1 and revised[0].status != "Reviewed"
+
+
+def test_replay_over_budget_uses_full_validation(tmp_path, monkeypatch):
+    from vitrine.storage import desktop_lab
+
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    s = session(lab.dashboard_session())
+    monkeypatch.setattr(desktop_lab, "_REPLAY_LIMIT", 1)
+    assert _dashboard(s)[1][0].status == "Reviewed"
+    assert s.lab._session.replay is None
+    assert _dashboard(s)[1][0].status == "Reviewed"
+
+
+def test_pending_list_shares_one_fresh_return_view(tmp_path, monkeypatch):
+    from tests.test_dossier_review import changed, resolve
+    from vitrine import dossier_dashboard
+    from vitrine.dossier_review import ReviewTools
+
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    changed(lab)
+    calls = []
+    revoked = []
+
+    def load(s, tools, key=None):
+        calls.append(key)
+        return _dashboard(s, tools, key)
+
+    monkeypatch.setattr(dossier_dashboard, "_dashboard", load)
+    answers = iter(["C", "G", "", ""])
+
+    def read(prompt):
+        if "Inspect" in prompt:
+            revoked.append(True)
+        return next(answers)
+
+    output = StringIO()
+    run_dashboard(
+        session(lab, lambda action, _: action != "inspect_dashboard" or not revoked),
+        read=read,
+        output=output,
+        review=ReviewTools(resolve, lambda *_: True),
+    )
+    assert revoked and calls == [None, scope["profile_binding_id"], None]
+    result = output.getvalue().split("Left for later 1.")[-1]
+    assert "No accessible portfolios" in result and "00107" not in result
+
+
+def test_original_changed_inside_grant_cannot_be_viewed(tmp_path):
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    s = session(lab.dashboard_session())
+    _, rows = _dashboard(s)
+    ctx, intent = rows[0].destination.draft.state.registrations["local01"]
+    path = lab.root / intent.paths(desktop=True)["original"]
+    phases = []
+
+    def grant(source, entry, phase):
+        phases.append(phase)
+        if phase == "read":
+            path.write_bytes(b"!" * intent.byte_length)
+        return True
+
+    with pytest.raises(ValueError):
+        s.lab.read_current(ctx, intent, grant)
+    assert phases == ["preview", "read"]

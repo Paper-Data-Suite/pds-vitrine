@@ -199,8 +199,7 @@ def _publish(
                 _exclusive(stage / entry["path"], raw)
             _verify_folder(stage, plan)
             _validate(s, tools, packet, "publish", current, state)
-            check(lab._verify(history) == current)
-            lab._audit(history)
+            check(lab._verified_view()[1] == current)
             _private(base)
             _verify_folder(stage, plan)
             _rename(stage, target)
@@ -210,7 +209,7 @@ def _publish(
             except (ValueError, PermissionError, KeyError, OSError):
                 _rename(target, stage)
                 raise
-            check(lab._verify(history) == current)
+            check(lab._verified_view()[1] == current)
             _verify_folder(target, plan)
             pointer = encode(
                 dict(

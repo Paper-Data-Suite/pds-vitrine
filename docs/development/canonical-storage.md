@@ -490,3 +490,5 @@ format in tests/test_dossier_packet_history.py is a simulated upgrade.
 See [C34 classroom measurements](c34-classroom-performance.md) for synthetic timings, read counts and remaining performance limits.
 
 See [C35 individual review and export](c35-individual-performance.md) for the session boundaries, measurements and remaining work.
+
+See [C36 dashboard performance](c36-dashboard-performance.md) for replay validation, queue return and timing boundaries.

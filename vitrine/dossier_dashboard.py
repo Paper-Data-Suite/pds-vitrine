@@ -107,9 +107,14 @@ def _row(
         )
 
     try:
-        check(identity(state.records, scope, lab.root) == ident)
-        student = resolve_roster_student(lab.root, ref).student
-        if student is None:
+        check(identity(state.records, scope) == ident)
+        resolved = resolve_roster_student(lab.root, ref)
+        student = resolved.student
+        if (
+            resolved.status != "resolvable"
+            or student is None
+            or student.class_id != ref.class_id
+        ):
             raise ValueError
         name = _line(
             text(f"{student.first_name} {student.last_name} ({student.student_id})")
@@ -245,7 +250,9 @@ def _row(
 def _dashboard(
     session: Preparation, tools: ReviewTools | None = None, key: str | None = None
 ) -> tuple[State, tuple[PortfolioRow, ...]]:
-    lab = session.lab
+    lab = (
+        session.lab.dashboard_session() if session.lab._session is None else session.lab
+    )
     with lab.locked():
         _, expected, state = lab._verified_view(focus=frozenset([key]) if key else None)
         result = []
@@ -283,9 +290,18 @@ def run_dashboard(
         print(line, file=output)
 
     try:
+        pending: set[str] = set()
         chosen: tuple[str, ...] = ()
         while True:
             expected, rows = _dashboard(session, review)
+            for row in rows:
+                if (
+                    row.key in pending
+                    and row.course in chosen
+                    and row.status != "Reviewed"
+                ):
+                    say(f"Pending · {row.course} · {row.name} · {row.status}")
+            pending.clear()
             courses = tuple(sorted({r.course for r in rows}))
             say("Portfolio readiness")
             if not courses:
@@ -320,7 +336,7 @@ def run_dashboard(
             if choice == "U" and review:
                 changed_rows = tuple(r for r in group if "U" in r.queues)
                 if changed_rows:
-                    guided(
+                    pending = guided(
                         session,
                         review,
                         changed_rows,
@@ -378,7 +394,7 @@ def run_dashboard(
             if not answer:
                 return
             if answer.upper() == "G" and review and queue:
-                guided(
+                pending = guided(
                     session,
                     review,
                     queue,

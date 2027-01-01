@@ -286,19 +286,12 @@ def guided(
     load: Callable[[str | None], tuple[State, tuple[PortfolioRow, ...]]],
     read: Callable[[str], str],
     say: Callable[[str], None],
-) -> None:
+) -> set[str]:
     completed: set[str] = set()
 
-    def summary() -> None:
+    def summary() -> set[str]:
         say(f"Saved {len(completed)}. Left for later {len(queue) - len(completed)}.")
-        if len(completed) != len(queue):
-            _, visible = load(None)
-            remaining = {r.key for r in queue} - completed
-            for pending in visible:
-                if pending.key in remaining and pending.status != "Reviewed":
-                    say(
-                        f"Pending · {pending.course} · {pending.name} · {pending.status}"
-                    )
+        return {r.key for r in queue} - completed
 
     for pos, initial in enumerate(queue, 1):
         while True:
@@ -357,8 +350,7 @@ def guided(
             if choice == "s":
                 break
             if choice not in ("i", "e"):
-                summary()
-                return
+                return summary()
             if choice == "i":
                 if any(k not in contexts for k in order):
                     say("Add details to each item before inspection.")
@@ -379,8 +371,7 @@ def guided(
                     session, tools, draft, expected, order, contexts, read, say, refresh
                 )
                 if result == "stop":
-                    summary()
-                    return
+                    return summary()
                 if result != "edit":
                     if result == "saved":
                         completed.add(row.key)
@@ -405,4 +396,4 @@ def guided(
                             Change(encode(update)), expected, session.policy
                         )
             say("Review the current version before confirming.")
-    summary()
+    return summary()
