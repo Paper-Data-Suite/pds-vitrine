@@ -466,3 +466,23 @@ The trusted review host must resolve current terms locally during dashboard
 refresh under the lab lock. The resolver must not prompt or re-enter the
 store. A dashboard without ReviewTools shows recorded preparation status
 only and cannot export. Export always checks permissions independently.
+
+## C33 — Keep earlier review copies readable
+
+Exporting a previously exported review checks the original folder in its
+original format. No extra teacher action is required. A later review can
+use a newer format without replacing the earlier copy. The application
+still checks permissions and the files before returning a location.
+
+If the application cannot recognize a recorded format, preserve the
+workspace and use a version that supports its history. Do not rename,
+rebuild or overwrite earlier copies to make them open.
+
+For maintainers, keep the complete local HTML v1 plan and page generator
+in dossier_packet_v1 unchanged. Add future formats under distinct IDs in
+dossier_packet. Replay selects the recorded ID and reconstructs the exact
+plan, inventory and seal against the historical projection. The default
+applies only to an unexported review. Reopening validates record history.
+Verification of the external folder occurs during authorized export reuse.
+The only shipped lab format here is vitrine-local-html-v1. The second
+format in tests/test_dossier_packet_history.py is a simulated upgrade.

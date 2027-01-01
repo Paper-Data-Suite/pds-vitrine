@@ -382,7 +382,7 @@ class Projection:
                     from .dossier_packet import receipt
 
                     check(old is None)
-                    fields = receipt(self, scope)
+                    fields = receipt(self, scope, row["plan"]["renderer"])
                     check(key[1] == "packet_" + fields["seal_sha256"][:32])
                 elif kind == "assessment_template":
                     check(old is None)
