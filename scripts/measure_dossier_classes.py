@@ -29,7 +29,7 @@ from vitrine.dossier_dashboard import _dashboard
 from vitrine.storage import desktop_lab as dl
 
 
-def fixture(parent, classes, size=30, *, pending=False):
+def fixture(parent, classes, size=30, *, pending=False, response=None):
     (parent / "workspace").mkdir(mode=0o700)
     root = ensure_workspace_root(parent / "workspace", create=True)
     (root / ".synthetic-vitrine").write_bytes(b"fictional-only")
@@ -125,6 +125,7 @@ def fixture(parent, classes, size=30, *, pending=False):
                 for k in ("portfolio_id", "portfolio_subject_id", "profile_binding_id")
             },
         )
+        payload = PDF if response is None else response(n)
         i = ctx.bind(
             replace(
                 BOUND,
@@ -133,9 +134,11 @@ def fixture(parent, classes, size=30, *, pending=False):
                 transaction_id=f"{n:032x}",
                 request_id=f"op{n}",
                 evidence_id=f"ev{n}",
+                byte_length=len(payload),
+                sha256=dl._hash(payload),
             )
         )
-        add((ctx, i))
+        add((ctx, i), payload)
         add(d.include(f"a{n}", i.evidence_id, 1, "student_response"))
     if pending:
         from vitrine.dossier_intake import ROLES, digest

@@ -492,3 +492,5 @@ See [C34 classroom measurements](c34-classroom-performance.md) for synthetic tim
 See [C35 individual review and export](c35-individual-performance.md) for the session boundaries, measurements and remaining work.
 
 See [C36 dashboard performance](c36-dashboard-performance.md) for replay validation, queue return and timing boundaries.
+
+See [C37 sustained queue](c37-sustained-queue.md) for a full class, repeat export and interrupted review.
