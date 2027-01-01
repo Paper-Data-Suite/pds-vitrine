@@ -170,3 +170,29 @@ def test_stale_original_is_exception(pair):
         draft(lab).state.rows("assessment_context", other)[0]["task"]["value"]
         == "Writing"
     )
+
+
+def test_single_original_read_per_refresh_and_tamper_between_views(
+    tmp_path, monkeypatch
+):
+    from vitrine.storage import desktop_lab
+
+    lab = make_lab(tmp_path)
+    prepare(lab)
+    reads = []
+    original = desktop_lab._read
+
+    def count(path, limit):
+        if path.name == "original":
+            reads.append(path)
+        return original(path, limit)
+
+    monkeypatch.setattr(desktop_lab, "_read", count)
+    s = session(lab)
+    assert len(_dashboard(s)[1]) == 1
+    (path,) = reads
+    data = path.read_bytes()
+    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    with pytest.raises(ValueError):
+        _dashboard(s)
+    assert reads == [path, path]

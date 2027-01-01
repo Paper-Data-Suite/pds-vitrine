@@ -23,12 +23,10 @@ from .storage.dossier_records import (
     digest,
     identity,
     link,
-    project,
     registrations,
 )
 from .storage.local_custody import _exclusive, _parent, _read
 from .storage.serialization import canonical_json_bytes as encode
-from .storage.store import load_current_records
 
 State = tuple[int, str]
 
@@ -145,13 +143,7 @@ def _validate(
 
 
 def _load(s: Preparation) -> tuple[History, State, Projection]:
-    history = s.lab._verified_history()
-    s.lab._audit(history)
-    return (
-        history,
-        s.lab._verify(history),
-        project(load_current_records(s.lab.root), history),
-    )
+    return s.lab._verified_view()
 
 
 def _publish(

@@ -19,12 +19,10 @@ from vitrine.storage.dossier_records import (
     identity,
     link,
     owner,
-    project,
     template_id,
     text,
 )
 from vitrine.storage.serialization import canonical_json_bytes as encode
-from vitrine.storage.store import load_current_records
 from vitrine.subject_services import resolve_roster_student
 
 
@@ -99,11 +97,7 @@ def _load(session: Preparation) -> tuple[tuple[int, str], tuple[Work, ...]]:
     lab = session.lab
     work = []
     with lab.locked():
-        history = lab._verified_history()
-        lab._audit(history)
-        expected = lab._verify(history)
-        records = load_current_records(lab.root)
-        state = project(records, history)
+        _, expected, state = lab._verified_view()
         for (kind, _), binding in state.heads.items():
             if kind != "institutional_binding":
                 continue
@@ -143,7 +137,7 @@ def _load(session: Preparation) -> tuple[tuple[int, str], tuple[Work, ...]]:
                 if session.policy("inspect_assessment", request) is not True:
                     continue
                 try:
-                    check(identity(records, scope, lab.root) == ident)
+                    check(identity(state.records, scope, lab.root) == ident)
                     state.resolve(item)
                     if context:
                         state.context(context, context)

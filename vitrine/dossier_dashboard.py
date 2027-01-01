@@ -18,12 +18,10 @@ from vitrine.storage.dossier_records import (
     check,
     identity,
     link,
-    project,
     text,
 )
 from vitrine.storage.errors import VitrineStorageError
 from vitrine.storage.serialization import canonical_json_bytes as encode
-from vitrine.storage.store import load_current_records
 from vitrine.subject_services import resolve_roster_student
 
 SLOTS = {
@@ -249,10 +247,7 @@ def _dashboard(
 ) -> tuple[State, tuple[PortfolioRow, ...]]:
     lab = session.lab
     with lab.locked():
-        history = lab._verified_history()
-        lab._audit(history)
-        expected = lab._verify(history)
-        state = project(load_current_records(lab.root), history)
+        _, expected, state = lab._verified_view()
         result = []
         for (kind, _), binding in state.heads.items():
             if kind != "institutional_binding":

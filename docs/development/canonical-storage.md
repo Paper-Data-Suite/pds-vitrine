@@ -486,3 +486,5 @@ applies only to an unexported review. Reopening validates record history.
 Verification of the external folder occurs during authorized export reuse.
 The only shipped lab format here is vitrine-local-html-v1. The second
 format in tests/test_dossier_packet_history.py is a simulated upgrade.
+
+See [C34 classroom measurements](c34-classroom-performance.md) for synthetic timings, read counts and remaining performance limits.

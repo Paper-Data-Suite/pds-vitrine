@@ -35,6 +35,7 @@ from .dossier_records import (
     Change,
     Entry,
     History,
+    Projection,
     identity,
     project,
     registrations,
@@ -200,9 +201,14 @@ class DesktopLab:
 
     def baseline(self) -> tuple[int, str, bytes]:
         _check(_inventory(self.root / "vitrine") == self.backup)
-        pointer = store.load_current_state(self.root)
-        state, digest, _ = store.load_state_revision(self.root, pointer.state_revision)
-        store._validate_canonical_write_history(self.root, state)
+        pointer = store._load_current_pointer(self.root)
+        state, digest, records, _, history = store._load_validated_state(
+            self.root, pointer.state_revision
+        )
+        _check(digest == pointer.state_sha256)
+        store._validate_canonical_write_history(
+            self.root, state, state_history=history, current_records=records
+        )
         intent = encode(
             dict(
                 transaction=self.transaction,
@@ -320,11 +326,23 @@ class DesktopLab:
             self._activate()
 
     def _verify(self, history: History) -> tuple[int, str]:
+        return self._verify_projection(history)[0]
+
+    def _verified_view(self) -> tuple[History, tuple[int, str], Projection]:
+        """One locked read. Never reuse the result across a prompt or grant."""
+        _check(not list(self.root.glob("vitrine-v2-stage-*")))
+        history = self._history()
+        self._audit(history)
+        current, state = self._verify_projection(history)
+        return history, current, state
+
+    def _verify_projection(
+        self, history: History
+    ) -> tuple[tuple[int, str], Projection]:
         rev, digest, active = self.boundary(self.target)
         _exact(self.control / "active.json", active)
         heads: dict[str, Entry] = {}
-        if any(isinstance(event, Change) for event in history):
-            project(store.load_current_records(self.root), history)
+        projection = project(store.load_current_records(self.root), history)
         for event in history:
             if isinstance(event, Change):
                 body = event.successor(rev, digest)
@@ -354,7 +372,7 @@ class DesktopLab:
             self.target / "state/current.json",
             encode(dict(schema_version="2", state_revision=rev, state_sha256=digest)),
         )
-        return rev, digest
+        return (rev, digest), projection
 
     def _history(self) -> History:
         first, _, active = self.boundary(self.target)
@@ -803,11 +821,10 @@ class DesktopLab:
                         self._authorize_items(policy, row, expected)
 
             authorize(False)
-            history = self._verified_history()
-            self._audit(history)
-            _check(len(history) < 10000 and self._verify(history) == expected)
-            records = store.load_current_records(self.root)
-            projection = project(records, history + (event,))
+            history, current, projection = self._verified_view()
+            _check(len(history) < 10000 and current == expected)
+            records = projection.records
+            projection.apply(event)
 
             def validate_students() -> None:
                 for row in rows:
