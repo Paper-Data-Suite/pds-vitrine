@@ -445,3 +445,5 @@ interruption. Never distribute the parent directory. Do not use this lab
 for real student data or shared storage.
 
 Run `python -m pytest tests/test_dossier_export.py` with synthetic fixtures.
+
+See the [C31 integration audit](c31-integration-audit.md) for reproduced blockers and the remaining teacher handoff checks.
