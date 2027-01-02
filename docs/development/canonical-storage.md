@@ -613,3 +613,40 @@ Run `python -B -m pytest tests/test_dossier_responses.py` on Linux.
 The multi-class regression uses 30 fictional PDFs, three classes and ten
 repeated student numbers. It checks the title and original digest after
 reopening and verifies that repeating intake creates no revision.
+
+## C41 — Add another assignment without replacing earlier work
+
+Choose **I. Add student work by assessment**, then choose the next
+assignment. The preview shows which submissions will be added and which
+students already have work for this assignment. Confirm once for the
+selected classes. No teacher-entered identifiers are needed.
+
+- **Already added** means the same work is on file. Another attempt for
+  that assignment leaves the earlier attempt in place. An item previously
+  removed stays removed.
+- **Check matching assignment titles** means a current or original title
+  overlaps. Check the assignment list before retrying. Case and repeated
+  spaces do not distinguish titles.
+- **Review again** means the expanded portfolio needs a new review.
+  Earlier originals, scores, review history and exported packets remain
+  intact. Review all included items before creating a new packet.
+
+This extends C40 within the synthetic desktop lab. The trusted assessment
+list must provide a stable, unique `assessment_id` for later assignments.
+Keep that ID unchanged across attempts and title changes. Older lists
+without IDs still support initial intake. For older responses without
+an ID, Vitrine can check titles but cannot recognize a renamed attempt
+by identity. The supplier must distinguish new assignments from retries.
+
+Each new association carries its assignment ID. The evidence key binds
+that ID, the original title, student portfolio scope and document digest.
+Replay checks the same assignment across the group and rejects collisions
+with earlier work. Title edits never reassign an item to another assignment.
+The existing limits of 100 included items per portfolio and 125 new
+submissions per operation still apply. A later assignment does not
+automatically replace supporting materials or copy prior scores.
+
+Run `python -B -m pytest tests/test_dossier_assignments.py tests/test_dossier_responses.py`
+on Linux. These exercises cover multiple classes, retries, cancellation,
+modified assignment IDs, title edits, removal, preservation of prior
+packets and fresh review of both assignments.

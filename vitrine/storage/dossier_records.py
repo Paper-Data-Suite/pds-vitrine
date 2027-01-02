@@ -168,8 +168,18 @@ def registrations(history: History) -> tuple[Entry, ...]:
     return tuple(e for e in history if not isinstance(e, Change))
 
 
-def response_id(scope: Body, title: str, sha: str) -> str:
+def task_name(value: str) -> str:
+    return " ".join(text(value).casefold().split())
+
+
+def response_id(
+    scope: Body, title: str, sha: str, assessment_id: str | None = None
+) -> str:
     check(text(title).isprintable() and title.strip() == title and len(title) <= 120)
+    if assessment_id is not None:
+        return (
+            "assignment_" + digest([scope, identifier(assessment_id), title, sha])[:32]
+        )
     return "response_" + digest([scope, title, sha])[:32]
 
 
@@ -322,6 +332,7 @@ class Projection:
         self.stale: set[str] = set()
         self.evidence: dict[str, Body] = {}
         self.registrations: dict[str, Entry] = {}
+        self.first_tasks: dict[str, str] = {}
         self.heads: dict[tuple[str, str], Body] = {}
 
     def rows(self, kind: str, scope: Body) -> list[Body]:
@@ -351,13 +362,45 @@ class Projection:
         )
         return evidence
 
+    def assessment_conflict(
+        self, scope: Body, title: str, assessment_id: str | None
+    ) -> str | None:
+        responses = [
+            r
+            for r in self.rows("local_association", scope)
+            if r["role"] == "student_response"
+        ]
+        if not responses:
+            return None
+        if assessment_id is None:
+            return "missing_id"
+        contexts = {
+            r["item_ref"]["id"]: r for r in self.rows("assessment_context", scope)
+        }
+        if any(item.get("assessment_id") == assessment_id for item in responses):
+            return "recorded"
+        for item in responses:
+            key = item["id"]
+            current = contexts.get(key, {}).get("task", {}).get("value")
+            if not current:
+                return "untitled"
+            if task_name(title) in (task_name(current), self.first_tasks.get(key)):
+                return "same_title"
+        return None
+
     def _responses(self, members: list[Body]) -> None:
         """Replay only new response/task pairs, with distinct students and originals."""
         scopes = set()
         hashes = set()
         title = text(members[1]["task"]["value"])
+        assessment_id = members[0].get("assessment_id")
+        if assessment_id is not None:
+            identifier(assessment_id)
         for item, ctx in zip(members[::2], members[1::2], strict=True):
             scope = item["scope"]
+            check(item.get("assessment_id") == assessment_id)
+            if assessment_id is not None:
+                check(self.assessment_conflict(scope, title, assessment_id) is None)
             original = self.resolve(item)
             check(
                 item["role"] == "student_response"
@@ -366,7 +409,7 @@ class Projection:
                 and original["revision"] == 1
                 and original["id"]
                 == item["id"]
-                == response_id(scope, title, original["sha256"])
+                == response_id(scope, title, original["sha256"], assessment_id)
                 and not any(
                     k != item["id"] and r["sha256"] == original["sha256"]
                     for k, r in self.evidence.items()
@@ -377,7 +420,7 @@ class Projection:
             )
             check(
                 not any(
-                    r["role"] == "student_response"
+                    (assessment_id is None and r["role"] == "student_response")
                     or r["evidence_sha256"] == original["sha256"]
                     for r in self.included(scope).values()
                 )
@@ -392,10 +435,13 @@ class Projection:
             )
             scopes.add(encode(scope))
             hashes.add(original["sha256"])
-            self.apply(Change(encode(item)))
+            self._apply(Change(encode(item)), assessment_id)
             self.apply(Change(encode(ctx)))
 
     def apply(self, event: Entry | Change) -> None:
+        self._apply(event, None)
+
+    def _apply(self, event: Entry | Change, assessment_id: str | None) -> None:
         if not isinstance(event, Change):
             ctx, i = event
             self.evidence[i.evidence_id] = ctx.body(i)
@@ -546,6 +592,10 @@ class Projection:
                 check(encode(self.binding(scope)["scope"]) == encode(scope))
                 if kind == "local_association":
                     fields = self.association(row, old)
+                    if assessment_id is not None:
+                        fields["assessment_id"] = assessment_id
+                    elif old and "assessment_id" in old:
+                        fields["assessment_id"] = old["assessment_id"]
                 elif kind == "packet_export":
                     from .dossier_packet import receipt
 
@@ -569,6 +619,10 @@ class Projection:
                 self.stale.discard(scope["profile_binding_id"])
             elif kind not in ("assessment_template", "packet_export"):
                 self.stale.add(scope["profile_binding_id"])
+            if kind == "assessment_context" and row["task"]["state"] == "known":
+                self.first_tasks.setdefault(
+                    row["item_ref"]["id"], task_name(row["task"]["value"])
+                )
             self.records = records
             self.heads[key] = row
         except (

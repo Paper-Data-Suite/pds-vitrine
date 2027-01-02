@@ -56,6 +56,7 @@ class Submission:
 class Assessment:
     title: str
     submissions: tuple[Submission, ...]
+    assessment_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,7 @@ class Original:
     sha: str
     stamp: tuple[int, ...]
     assessment: str | None = None
+    assessment_id: str | None = None
 
     def verify(self) -> None:
         data, stamp = _read(self.path, self.stamp[2] + 1)
@@ -105,6 +107,11 @@ class Copy:
                 sha256=self.original.sha,
                 media_type=self.original.media,
                 evidence_id=self.key,
+                **(
+                    {"assessment_id": self.original.assessment_id}
+                    if self.original.assessment_id
+                    else {}
+                ),
                 **(
                     {"assessment": self.original.assessment}
                     if self.original.assessment
@@ -179,7 +186,11 @@ def _plan(
     d = w.draft
     key = "common_" + digest([session.lab.transaction, d.scope, f.role, f.sha])[:32]
     if f.role == "student_response":
-        key = response_id(d.scope, f.assessment or "", f.sha)
+        key = response_id(d.scope, f.assessment or "", f.sha, f.assessment_id)
+        check(
+            d.state.assessment_conflict(d.scope, f.assessment or "", f.assessment_id)
+            is None
+        )
     prior = d.state.evidence.get(key)
     job = Copy(w, f, key, prior is not None)
     if not job.authorize(session, "preview", expected):
@@ -192,7 +203,7 @@ def _plan(
         )
     )
     items = [a for a in included.values() if a["role"] == f.role]
-    if items:
+    if items and f.role != "student_response":
         check(len(items) == 1)
         if d.state.resolve(items[0])["sha256"] != f.sha:
             raise _DifferentOriginal

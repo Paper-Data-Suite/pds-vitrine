@@ -1,4 +1,4 @@
-"""Teacher-confirmed first responses from trusted fictional assessment manifests."""
+"""Teacher-confirmed responses from trusted fictional assessment manifests."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from .dossier_intake import MEDIA, Copy, Intake, Original, Submission, _plan
 from .dossier_preparation import Preparation, Work
 from .dossier_setup import allowed
 from .models import ClassQualifiedStudentRef
-from .storage.dossier_records import Change, check, text
+from .storage.dossier_records import Change, check, identifier, task_name, text
 from .storage.local_custody import _read
 
 if TYPE_CHECKING:
@@ -54,6 +54,7 @@ def _job(
     row: PortfolioRow,
     source: Submission,
     title: str,
+    assessment_id: str | None,
     expected: State,
 ) -> Copy:
     path = source.path
@@ -77,7 +78,9 @@ def _job(
         len(data) + sum(d.state.resolve(a)["byte_length"] for a in included.values())
         <= 256 * 1024 * 1024
     )
-    f = Original("student_response", path, media, source.sha256, stamp, title)
+    f = Original(
+        "student_response", path, media, source.sha256, stamp, title, assessment_id
+    )
     job = _plan(s, row.destination, f, expected)
     if job is None:
         raise ValueError
@@ -111,7 +114,10 @@ def _save(
         context = work.edit({"task": title})
         if context is None:
             raise ValueError
-        records.extend([change.row(), context])
+        item = change.row()
+        if job.original.assessment_id is not None:
+            item["assessment_id"] = job.original.assessment_id
+        records.extend([item, context])
 
     def authorize(action: str, raw: bytes) -> bool:
         if action == "curate_local":
@@ -138,12 +144,22 @@ def collect(
         a
         for a in intake.assessments
         if any(m.student in visible for m in a.submissions)
-        and allowed(s, expected, "inspect_assessment_list", title=a.title)
+        and allowed(
+            s,
+            expected,
+            "inspect_assessment_list",
+            title=a.title,
+            assessment_id=a.assessment_id,
+        )
     ]
     if not choices:
         say("No assessments match these portfolios.")
         return
-    if len({a.title.casefold() for a in choices}) != len(choices):
+    ids = [identifier(a.assessment_id) for a in choices if a.assessment_id is not None]
+    if len(set(ids)) != len(ids):
+        say("An assignment appears twice. Check the assessment list before importing.")
+        return
+    if len({task_name(a.title) for a in choices}) != len(choices):
         say(
             "Two assessments have the same name. Give each a distinct title before importing."
         )
@@ -159,7 +175,7 @@ def collect(
     chosen = next((a for n, a in enumerate(choices, 1) if answer == str(n)), None)
     if chosen is None:
         return
-    say(f"{chosen.title} · Add missing work only. Existing responses stay unchanged.")
+    say(f"{chosen.title} · Add new work only. Earlier work and scores stay unchanged.")
     jobs = []
     unmatched = sum(m.student not in visible for m in chosen.submissions)
     if unmatched:
@@ -169,21 +185,46 @@ def collect(
         if not row.destination:
             say(f"{label} · Check portfolio access or roster")
             continue
-        if row.responses:
-            say(f"{label} · Keep existing work")
-            continue
         if not allowed(
             s,
             expected,
             "inspect_submissions",
             scope=row.destination.draft.scope,
             title=chosen.title,
+            assessment_id=chosen.assessment_id,
         ):
             say(f"{label} · Check permissions")
             continue
         matches = [m for m in chosen.submissions if m.student == _ref(row)]
         if not matches:
             say(f"{label} · No submission")
+            continue
+        draft = row.destination.draft
+        conflict = draft.state.assessment_conflict(
+            draft.scope, chosen.title, chosen.assessment_id
+        )
+        if conflict:
+            if conflict == "recorded":
+                prior = next(
+                    r
+                    for r in draft.state.rows("local_association", draft.scope)
+                    if r.get("assessment_id") == chosen.assessment_id
+                )
+                conflict = (
+                    "Already added"
+                    if prior["decision"] == "include"
+                    and all(m.sha256 == prior["evidence_sha256"] for m in matches)
+                    else "Earlier attempt kept. No replacement made"
+                )
+                if prior["decision"] == "remove":
+                    conflict = "Previously removed. No work restored"
+            else:
+                conflict = {
+                    "missing_id": "Check assignment details before adding more work",
+                    "untitled": "Add the earlier assignment title first",
+                    "same_title": "Check matching assignment titles",
+                }[conflict]
+            say(f"{label} · {conflict}")
             continue
         say(label)
         try:
@@ -199,8 +240,16 @@ def collect(
             ):
                 say("Skipped · Same document assigned to different students")
                 continue
-            jobs.append(_job(s, intake, row, source, chosen.title, expected))
+            jobs.append(
+                _job(
+                    s, intake, row, source, chosen.title, chosen.assessment_id, expected
+                )
+            )
             say(f"Add · {source.label}")
+            if row.responses:
+                say(f"Earlier submissions kept · {len(row.responses)}")
+            if row.status == "Reviewed":
+                say("Review again after adding work. Earlier packets stay unchanged.")
         except (KeyError, ValueError, OSError):
             say("Skipped · Check the document and permissions")
     if not jobs:
@@ -221,7 +270,15 @@ def collect(
         and [r.signature() for r in rows if r.key in selected]
         == [r.signature() for r in group]
     )
-    check(allowed(s, expected, "inspect_assessment_list", title=chosen.title))
+    check(
+        allowed(
+            s,
+            expected,
+            "inspect_assessment_list",
+            title=chosen.title,
+            assessment_id=chosen.assessment_id,
+        )
+    )
     check(
         all(
             allowed(
@@ -230,6 +287,7 @@ def collect(
                 "inspect_submissions",
                 scope=j.work.draft.scope,
                 title=chosen.title,
+                assessment_id=chosen.assessment_id,
             )
             for j in jobs
         )
