@@ -9,6 +9,7 @@ from vitrine.dossier_export import run_packets
 from vitrine.dossier_intake import Destination, distribute
 from vitrine.dossier_preparation import Preparation, Work, _label, _line, edit_selected
 from vitrine.dossier_review import ReviewTools, audience_matches, guided, shared_gaps
+from vitrine.dossier_setup import allowed, setup
 from vitrine.models import ClassQualifiedStudentRef
 from vitrine.storage.dossier_records import (
     REQUIRED,
@@ -304,17 +305,32 @@ def run_dashboard(
             pending.clear()
             courses = tuple(sorted({r.course for r in rows}))
             say("Portfolio readiness")
+            can_create = allowed(session, expected, "inspect_setup")
+            if can_create:
+                say("M. Create missing portfolios from class rosters")
             if not courses:
                 say("No accessible portfolios.")
+                if (
+                    can_create
+                    and read("M to set up portfolios, Enter to return: ")
+                    .strip()
+                    .upper()
+                    == "M"
+                ):
+                    setup(session, expected, read, say)
+                    continue
                 return
             if not chosen:
                 chosen = courses
                 if len(courses) > 1:
                     for n, course in enumerate(courses, 1):
                         say(f"{n}. {course}")
-                    chosen = select(
-                        read("Classes (1,3 or ALL, Enter to return): "), courses
-                    )
+                    answer = read("Classes (1,3 or ALL, Enter to return): ")
+                    if can_create and answer.strip().upper() == "M":
+                        setup(session, expected, read, say)
+                        chosen = ()
+                        continue
+                    chosen = select(answer, courses)
                     if not chosen:
                         return
             group = tuple(r for r in rows if r.course in chosen)
@@ -333,6 +349,10 @@ def run_dashboard(
             if review and packets:
                 say(f"E. Preview and export reviewed portfolios ({len(packets)})")
             choice = read("Choose a list, or Enter to return: ").strip().upper()
+            if choice == "M" and can_create:
+                setup(session, expected, read, say)
+                chosen = ()
+                continue
             if choice == "U" and review:
                 changed_rows = tuple(r for r in group if "U" in r.queues)
                 if changed_rows:

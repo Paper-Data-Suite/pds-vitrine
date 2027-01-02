@@ -12,8 +12,11 @@ from typing import Any
 from vitrine.identity_state import collect_identity_state_issues, project_identity_state
 from vitrine.models import (
     ActorAttribution,
+    ClassQualifiedStudentRef,
     Portfolio,
     PortfolioProfileBinding,
+    PortfolioSubject,
+    PortfolioSubjectClassLink,
     ProfileRevisionRef,
     VitrineRecord,
 )
@@ -122,7 +125,8 @@ class Change:
             or not 2 <= len(rows) <= 250
             or not all(
                 isinstance(r, dict)
-                and r.get("record_type") in ("assessment_context", "local_association")
+                and r.get("record_type")
+                in ("assessment_context", "local_association", "institutional_binding")
                 and r.get("record_type") == rows[0].get("record_type")
                 and isinstance(r.get("id"), str)
                 for r in rows
@@ -132,6 +136,8 @@ class Change:
             raise ValueError("Invalid assessment group.")
         for key in ("actor", "recorded_at", "authority_ref"):
             check(all(encode(r.get(key)) == encode(rows[0].get(key)) for r in rows))
+        if rows[0]["record_type"] == "institutional_binding":
+            check(all("creation" in r for r in rows))
         return rows
 
     def successor(self, revision: int, previous: str) -> bytes:
@@ -152,6 +158,78 @@ History = tuple[Entry | Change, ...]
 
 def registrations(history: History) -> tuple[Entry, ...]:
     return tuple(e for e in history if not isinstance(e, Change))
+
+
+def student_digest(student: Any) -> str:
+    return digest(
+        [
+            student.class_id,
+            student.student_id,
+            student.first_name,
+            student.last_name,
+            student.period,
+            dict(student.extra_fields),
+        ]
+    )
+
+
+def verify_student(root: Path, creation: Body) -> None:
+    ref = ClassQualifiedStudentRef(**creation["student"])
+    resolved = resolve_roster_student(root, ref)
+    check(
+        resolved.status == "resolvable"
+        and resolved.student is not None
+        and student_digest(resolved.student) == creation["roster_digest"]
+    )
+
+
+def roster_scope(ref: ClassQualifiedStudentRef) -> Body:
+    token = digest(asdict(ref))[:32]
+    return dict(
+        portfolio_id="portfolio_" + token,
+        portfolio_subject_id="subject_" + token,
+        profile_binding_id="binding_" + token,
+        profile_revision=asdict(PROFILE),
+    )
+
+
+def new_records(
+    records: tuple[VitrineRecord, ...],
+    ref: ClassQualifiedStudentRef,
+    actor: ActorAttribution,
+    when: datetime,
+) -> tuple[VitrineRecord, ...]:
+    scope = roster_scope(ref)
+    sid, pid = scope["portfolio_subject_id"], scope["portfolio_id"]
+    lid = "link_" + digest(asdict(ref))[:32]
+    check(
+        not any(
+            getattr(r, "portfolio_subject_id", None) == sid
+            or getattr(r, "portfolio_id", None) == pid
+            or getattr(r, "subject_link_id", None) == lid
+            or getattr(r, "profile_binding_id", None) == scope["profile_binding_id"]
+            or (isinstance(r, PortfolioSubjectClassLink) and r.student_reference == ref)
+            for r in records
+        )
+    )
+    return (
+        PortfolioSubject(portfolio_subject_id=sid, created_by=actor, created_at=when),
+        PortfolioSubjectClassLink(
+            portfolio_subject_id=sid,
+            subject_link_id=lid,
+            student_reference=ref,
+            confirmed_by=actor,
+            confirmed_at=when,
+            confirmation_basis="teacher_confirmed",
+            authority_reference="roster",
+        ),
+        Portfolio(
+            portfolio_id=pid,
+            portfolio_subject_id=sid,
+            created_by=actor,
+            created_at=when,
+        ),
+    )
 
 
 def identity(
@@ -268,6 +346,13 @@ class Projection:
             return
         try:
             members = event.members()
+            if (
+                len(members) > 1
+                and members[0]["record_type"] == "institutional_binding"
+            ):
+                for member in members:
+                    self.apply(Change(encode(member)))
+                return
             if len(members) > 1 and members[0]["record_type"] == "local_association":
                 originals: dict[str, str] = {}
                 destinations = set()
@@ -361,6 +446,7 @@ class Projection:
                     encode(old["scope"]) == encode(scope) and when >= old["recorded_at"]
                 )
             fields: Body
+            records = self.records
             if kind == "institutional_binding":
                 check(
                     old is None
@@ -371,10 +457,27 @@ class Projection:
                         for (k, _), v in self.heads.items()
                     )
                 )
+                if "creation" in row:
+                    creation = row["creation"]
+                    ref_student = ClassQualifiedStudentRef(**creation["student"])
+                    fingerprint = creation["roster_digest"]
+                    check(
+                        isinstance(fingerprint, str)
+                        and len(fingerprint) == 64
+                        and all(c in "0123456789abcdef" for c in fingerprint)
+                    )
+                    check(scope == roster_scope(ref_student))
+                    check(not any(e["scope"] == scope for e in self.evidence.values()))
+                    records += new_records(
+                        records, ref_student, actor, datetime.fromisoformat(when)
+                    )
+                    base["creation"] = dict(
+                        student=asdict(ref_student), roster_digest=fingerprint
+                    )
                 fields = dict(
                     template=TEMPLATE,
                     profile_digest=digest(TEMPLATE),
-                    identity=identity(self.records, scope),
+                    identity=identity(records, scope),
                 )
             else:
                 check(encode(self.binding(scope)["scope"]) == encode(scope))
@@ -403,6 +506,7 @@ class Projection:
                 self.stale.discard(scope["profile_binding_id"])
             elif kind not in ("assessment_template", "packet_export"):
                 self.stale.add(scope["profile_binding_id"])
+            self.records = records
             self.heads[key] = row
         except (
             KeyError,

@@ -546,3 +546,36 @@ The shared run verified the correct original in all 30 packets, unchanged
 files on repeat export and reopening an interrupted individual decision in
 another class. Timings are single scripted observations on a shared executor.
 They exclude teacher reading and typing. Export code was unchanged.
+
+## C39 — Create missing portfolios from class rosters
+
+In the synthetic desktop dashboard, choose **M** even when no portfolios
+are visible. Pick class numbers separated by commas or type **ALL**.
+Check the school years and names, then confirm once. Enter cancels.
+Open **Missing work** to start adding evidence.
+
+- **Create** starts a separate portfolio for that class, year and student.
+  Matching names or student numbers across classes never merge students.
+- **Keep** preserves an existing portfolio, including an older portfolio
+  without an institutional profile. Setup does not activate older portfolios.
+- **Check student links** leaves uncertain matches for individual attention.
+  Students outside the setup permission are skipped without showing names.
+
+A single confirmation covers up to 250 new portfolios within the existing
+one-million-byte command limit. Select fewer classes if the list is too large.
+A changed selection, stale revision or denied creation stops the batch.
+Reopen and preview again if the save result is uncertain.
+
+The v2 lab records creation data in each new institutional binding. Replay
+derives the subject, teacher-confirmed class link and portfolio from the
+exact reference and creating actor and time. A roster fingerprint guards the
+confirmed student details at write time. The writer checks creation and
+activation permissions twice and publishes the group in one revision.
+The original store and Core rosters remain unchanged. Older lab readers
+cannot interpret the new binding fields. This is synthetic development
+work only and does not enable operational migration or teacher deployment.
+
+Run `python -B -m pytest tests/test_dossier_setup.py` on Linux. The three-class
+exercise repeats the same 30 student numbers across three rosters, creates
+90 separate portfolios, reopens the dashboard and repeats setup without
+adding a revision.

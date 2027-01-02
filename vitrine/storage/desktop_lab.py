@@ -41,6 +41,7 @@ from .dossier_records import (
     identity,
     project,
     registrations,
+    verify_student,
 )
 from .local_custody import SyntheticCustody, _exclusive, _identity, _parent, _read
 from .local_evidence import EvidenceContext, decode_evidence, registration_id
@@ -926,6 +927,10 @@ class DesktopLab:
             def authorize(final: bool) -> None:
                 for row in rows:
                     _check(type(row.get("record_type")) is str)
+                    if "creation" in row:
+                        self._authorize_record(
+                            policy, "create_portfolio", Change(encode(row)), expected
+                        )
                     action = {
                         "institutional_binding": "activate_profile",
                         "local_association": "curate_local",
@@ -958,12 +963,14 @@ class DesktopLab:
             authorize(False)
             history, current, projection = self._verified_view()
             _check(len(history) < 10000 and current == expected)
-            records = projection.records
             projection.apply(event)
+            records = projection.records
 
             def validate_students() -> None:
                 for row in rows:
                     scope = row["scope"]
+                    if "creation" in row:
+                        verify_student(self.root, row["creation"])
                     _check(
                         identity(records, scope, self.root)
                         == projection.binding(scope)["identity"]
@@ -1015,5 +1022,6 @@ class DesktopLab:
             _check(self._verify(history) == expected)
             self._audit(history)
             return bool(
-                identity(records, scope, self.root) == state.binding(scope)["identity"]
+                identity(state.records, scope, self.root)
+                == state.binding(scope)["identity"]
             )
