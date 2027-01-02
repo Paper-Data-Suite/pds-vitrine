@@ -127,7 +127,6 @@ class Change:
                 isinstance(r, dict)
                 and r.get("record_type")
                 in ("assessment_context", "local_association", "institutional_binding")
-                and r.get("record_type") == rows[0].get("record_type")
                 and isinstance(r.get("id"), str)
                 for r in rows
             )
@@ -136,6 +135,15 @@ class Change:
             raise ValueError("Invalid assessment group.")
         for key in ("actor", "recorded_at", "authority_ref"):
             check(all(encode(r.get(key)) == encode(rows[0].get(key)) for r in rows))
+        if any(r["record_type"] != rows[0]["record_type"] for r in rows):
+            check(
+                len(rows) % 2 == 0
+                and all(
+                    r["record_type"]
+                    == ("local_association", "assessment_context")[i % 2]
+                    for i, r in enumerate(rows)
+                )
+            )
         if rows[0]["record_type"] == "institutional_binding":
             check(all("creation" in r for r in rows))
         return rows
@@ -158,6 +166,11 @@ History = tuple[Entry | Change, ...]
 
 def registrations(history: History) -> tuple[Entry, ...]:
     return tuple(e for e in history if not isinstance(e, Change))
+
+
+def response_id(scope: Body, title: str, sha: str) -> str:
+    check(text(title).isprintable() and title.strip() == title and len(title) <= 120)
+    return "response_" + digest([scope, title, sha])[:32]
 
 
 def student_digest(student: Any) -> str:
@@ -338,6 +351,50 @@ class Projection:
         )
         return evidence
 
+    def _responses(self, members: list[Body]) -> None:
+        """Replay only new response/task pairs, with distinct students and originals."""
+        scopes = set()
+        hashes = set()
+        title = text(members[1]["task"]["value"])
+        for item, ctx in zip(members[::2], members[1::2], strict=True):
+            scope = item["scope"]
+            original = self.resolve(item)
+            check(
+                item["role"] == "student_response"
+                and item["decision"] == "include"
+                and original["origin_kind"] == "supplied_document"
+                and original["revision"] == 1
+                and original["id"]
+                == item["id"]
+                == response_id(scope, title, original["sha256"])
+                and not any(
+                    k != item["id"] and r["sha256"] == original["sha256"]
+                    for k, r in self.evidence.items()
+                )
+                and owner(original["actor"]) == owner(item["actor"])
+                and encode(scope) not in scopes
+                and original["sha256"] not in hashes
+            )
+            check(
+                not any(
+                    r["role"] == "student_response"
+                    or r["evidence_sha256"] == original["sha256"]
+                    for r in self.included(scope).values()
+                )
+            )
+            check(
+                ctx["revision"] == 1
+                and ctx["scope"] == scope
+                and ctx["item_ref"] == link(item)
+                and ctx["task"]["value"] == title
+                and "template_ref" not in ctx
+                and all(ctx[f] == dict(state="unknown") for f in FIELDS if f != "task")
+            )
+            scopes.add(encode(scope))
+            hashes.add(original["sha256"])
+            self.apply(Change(encode(item)))
+            self.apply(Change(encode(ctx)))
+
     def apply(self, event: Entry | Change) -> None:
         if not isinstance(event, Change):
             ctx, i = event
@@ -346,6 +403,12 @@ class Projection:
             return
         try:
             members = event.members()
+            if (
+                len(members) > 1
+                and members[0]["record_type"] != members[1]["record_type"]
+            ):
+                self._responses(members)
+                return
             if (
                 len(members) > 1
                 and members[0]["record_type"] == "institutional_binding"

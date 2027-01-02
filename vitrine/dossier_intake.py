@@ -7,6 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
+from .models import ClassQualifiedStudentRef
 from .storage.dossier import RegistrationIntent
 from .storage.dossier_records import (
     PROFILE,
@@ -17,6 +18,7 @@ from .storage.dossier_records import (
     identity,
     owner,
     project,
+    response_id,
 )
 from .storage.local_custody import SyntheticCustody, _read
 from .storage.local_evidence import EvidenceContext
@@ -43,10 +45,25 @@ class Destination:
 
 
 @dataclass(frozen=True)
+class Submission:
+    student: ClassQualifiedStudentRef
+    path: Path
+    sha256: str
+    label: str
+
+
+@dataclass(frozen=True)
+class Assessment:
+    title: str
+    submissions: tuple[Submission, ...]
+
+
+@dataclass(frozen=True)
 class Intake:
     # Supplied by the trusted lab. Never enumerate workspace files.
     files: tuple[Path, ...]
     inspect: Callable[[bytes, str], bool]
+    assessments: tuple[Assessment, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -56,6 +73,7 @@ class Original:
     media: str
     sha: str
     stamp: tuple[int, ...]
+    assessment: str | None = None
 
     def verify(self) -> None:
         data, stamp = _read(self.path, self.stamp[2] + 1)
@@ -87,9 +105,19 @@ class Copy:
                 sha256=self.original.sha,
                 media_type=self.original.media,
                 evidence_id=self.key,
+                **(
+                    {"assessment": self.original.assessment}
+                    if self.original.assessment
+                    else {}
+                ),
             )
         )
-        if session.policy("distribute_original", request) is not True:
+        action = (
+            "add_student_work"
+            if self.original.role == "student_response"
+            else "distribute_original"
+        )
+        if session.policy(action, request) is not True:
             return False
         return bool(
             identity(d.state.records, d.scope, session.lab.root)
@@ -150,6 +178,8 @@ def _plan(
 ) -> Copy | None:
     d = w.draft
     key = "common_" + digest([session.lab.transaction, d.scope, f.role, f.sha])[:32]
+    if f.role == "student_response":
+        key = response_id(d.scope, f.assessment or "", f.sha)
     prior = d.state.evidence.get(key)
     job = Copy(w, f, key, prior is not None)
     if not job.authorize(session, "preview", expected):
@@ -201,6 +231,12 @@ def distribute(
     if not intake.files:
         say("No shared documents available.")
         return
+    submissions = tuple(m for a in intake.assessments for m in a.submissions)
+    if any(m.path in intake.files for m in submissions):
+        say(
+            "Student work appears in the shared folder. Check the files before continuing."
+        )
+        return
     say("Choose blank class materials only. Do not use student work or marked rubrics.")
     for n, path in enumerate(intake.files, 1):
         check(
@@ -230,6 +266,9 @@ def distribute(
             say("Document could not be verified. Nothing saved.")
             return
         sha = sha256(data).hexdigest()
+        if any(m.sha256 == sha for m in submissions):
+            say("This document matches student work. Nothing shared.")
+            return
         if any(f.sha == sha for f in files):
             say("Choose different documents for the prompt and rubric.")
             return

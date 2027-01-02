@@ -579,3 +579,37 @@ Run `python -B -m pytest tests/test_dossier_setup.py` on Linux. The three-class
 exercise repeats the same 30 student numbers across three rosters, creates
 90 separate portfolios, reopens the dashboard and repeats setup without
 adding a revision.
+
+## C40 — Add student work by assessment
+
+In the synthetic dashboard, select one or more classes and choose **I. Add
+student work by assessment**. Choose an assessment, check the list and
+confirm once. If several attempts match one student, choose a labeled
+attempt or press Enter to skip that student. An existing response stays
+in place, even for a different assessment. Use **M** first if portfolios
+are missing.
+
+The lab supplies a trusted list of assessments. Each submission has a
+class, school year, student number, attempt label, original file and
+expected SHA-256. The teacher never types a path or digest. This workflow
+does not discover files or read live producer workspaces. It relies on the
+supplier to associate each document with the correct student. Names and
+filenames are never matching criteria.
+
+A missing submission, unclear attempt label, conflicting ownership, failed
+file check or unavailable permission can leave a student out of the preview.
+Select fewer classes if more than 125 additions are ready. The shared
+materials picker refuses listed student originals and copies with the same
+digest. Keep blank class materials separate from student submissions.
+
+Each original is retained separately. One subsequent revision links all
+selected responses and records their common task title. Other assessment
+fields remain unknown. The teacher still reviews the portfolios before
+sharing. If interrupted, reopen and check what was saved. The same assessment
+can reuse completed registrations without duplicating links. An incomplete
+storage transaction may require recovery before retrying.
+
+Run `python -B -m pytest tests/test_dossier_responses.py` on Linux.
+The multi-class regression uses 30 fictional PDFs, three classes and ten
+repeated student numbers. It checks the title and original digest after
+reopening and verifies that repeating intake creates no revision.

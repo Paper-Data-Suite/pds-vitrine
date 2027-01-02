@@ -8,6 +8,7 @@ from vitrine.class_reflections import select
 from vitrine.dossier_export import run_packets
 from vitrine.dossier_intake import Destination, distribute
 from vitrine.dossier_preparation import Preparation, Work, _label, _line, edit_selected
+from vitrine.dossier_responses import collect
 from vitrine.dossier_review import ReviewTools, audience_matches, guided, shared_gaps
 from vitrine.dossier_setup import allowed, setup
 from vitrine.models import ClassQualifiedStudentRef
@@ -348,7 +349,20 @@ def run_dashboard(
             )
             if review and packets:
                 say(f"E. Preview and export reviewed portfolios ({len(packets)})")
+            if session.intake and session.intake.assessments:
+                say("I. Add student work by assessment")
             choice = read("Choose a list, or Enter to return: ").strip().upper()
+            if choice == "I" and session.intake and session.intake.assessments:
+                collect(
+                    session,
+                    session.intake,
+                    group,
+                    expected,
+                    lambda: _dashboard(session, review),
+                    read,
+                    say,
+                )
+                continue
             if choice == "M" and can_create:
                 setup(session, expected, read, say)
                 chosen = ()
@@ -388,7 +402,9 @@ def run_dashboard(
                 continue
             for n, r in enumerate(shown, 1):
                 say(" · ".join((str(n), r.course, r.name, r.status, *r.notes)))
-            can_add = session.intake is not None and any(r.destination for r in shown)
+            can_add = bool(session.intake and session.intake.files) and any(
+                r.destination for r in shown
+            )
             can_edit = any(r.responses for r in shown)
             can_support = any(r.supporting for r in shown)
             queue = tuple(
